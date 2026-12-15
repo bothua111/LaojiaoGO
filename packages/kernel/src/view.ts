@@ -6,11 +6,11 @@
  * - 事实只追加，不改不删。
  * - 内核不读时钟、不取随机数、不读环境变量。时间由外壳传入。
  */
-import type { RawEvent } from "@laojiaogo/contracts/event.ts";
+import type { KernelEvent } from "@laojiaogo/contracts/event.ts";
 
 /** 一条落盘的事实。`seq` 单调递增，是唯一权威的次序。 */
 export type Fact =
-  | { kind: "event.accepted"; seq: number; at: number; event: RawEvent }
+  | { kind: "event.accepted"; seq: number; at: number; event: KernelEvent }
   | {
       kind: "run.dispatched";
       seq: number;
@@ -21,13 +21,28 @@ export type Fact =
       cwd: string;
       /** 跳数：Agent 交回的事件再派出去时累加，超过上限停止派发。 */
       hops: number;
+      /** 要接着的会话；接不上就开新的。 */
+      resume?: string | null;
+      /** 这一轮要交给 Agent 的回答（来自卡片）。 */
+      answers?: RunAnswer[];
     }
   | { kind: "run.finished"; seq: number; at: number; run: number; ok: boolean; note: string }
+  | { kind: "run.started"; seq: number; at: number; run: number; session: string }
   | CardFact;
 
 import type { CardFact, CardState_ } from "./card.ts";
 
 export type FactKind = Fact["kind"];
+
+/** 一条回答：从卡片来的，带上卡片本身的信息。 */
+export type RunAnswer = {
+  card: number;
+  title: string;
+  /** 选中的选项文字；自由回答时是那句回答。 */
+  choice: string | null;
+  text: string | null;
+  by: string | null;
+};
 
 /** 已派发、尚未结束的一轮。 */
 export type ActiveRun = {
@@ -37,6 +52,10 @@ export type ActiveRun = {
   cwd: string;
   hops: number;
   startedAt: number;
+  /** 要接着的会话；接不上就开新的。 */
+  resume: string | null;
+  /** 这一轮要交给 Agent 的回答。 */
+  answers: RunAnswer[];
 };
 
 /** 内核视图：全部是事实算出来的只读快照。 */
@@ -57,6 +76,12 @@ export type View = {
   nextCard: number;
   /** 已经用过的卡片 key（同事项同 key 只开一张）。 */
   openCardKeys: Set<string>;
+  /** 每一轮用过的会话，轮次编号 → 会话。 */
+  sessions: Record<number, string>;
+  /** 每一轮的结局，轮次编号 → 摘要。 */
+  outcomes: Record<number, string>;
+  /** 每个事项（规则名+对象）最近一次结束的轮次。 */
+  lastRunByLane: Record<string, number>;
 };
 
 /** 空视图。从零重建日志时从这里开始。 */
@@ -70,10 +95,13 @@ export function emptyView(): View {
     cards: {},
     nextCard: 1,
     openCardKeys: new Set(),
+    sessions: {},
+    outcomes: {},
+    lastRunByLane: {},
   };
 }
 
 /** 事件指纹：同一来源、类型、对象视为同一件事。 */
-export function eventKey(event: RawEvent): string {
+export function eventKey(event: { source: string; type: string; subject: string }): string {
   return `${event.source}|${event.type}|${event.subject}`;
 }

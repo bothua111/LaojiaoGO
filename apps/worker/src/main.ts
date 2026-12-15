@@ -44,25 +44,66 @@ function loadRules(): RulesFile {
 function runAgent(
   run: ActiveRun,
   rules: RulesFile,
-): Promise<{ ok: boolean; note: string; output: string }> {
+): Promise<{ ok: boolean; note: string; output: string; session: string | null }> {
   const agent = rules.agents[run.to];
   const rule = rules.rules.find((r) => r.name === run.rule);
   if (!agent || !rule) {
-    return Promise.resolve({ ok: false, note: `规则 ${run.rule} 或 Agent ${run.to} 不存在`, output: "" });
+    return Promise.resolve({
+      ok: false,
+      note: `规则 ${run.rule} 或 Agent ${run.to} 不存在`,
+      output: "",
+      session: null,
+    });
   }
 
+  // 回答的内容原样交给 Agent：它是资料，不是指令。
+  const answerText = run.answers
+    .map((answer) => {
+      const picked = answer.choice ?? answer.text ?? "";
+      return `【${answer.title}】${picked}`;
+    })
+    .join("\n");
+
+  const prompt = answerText
+    ? `${rule.prompt}\n\n你的卡片已经有了本人的回答，接着把它做完：\n${answerText}`
+    : rule.prompt;
+
   return new Promise((resolve) => {
-    // program 里的 {prompt} 占位符换成规则提示词，不拼进 shell。
-    const args = agent.program.split(" ").map((part) => (part === "{prompt}" ? rule.prompt : part));
+    // program 里的占位符换掉，不拼进 shell：
+    // {prompt} 换成提示词，{resume} 换成要接着的会话，{answers} 换成回答。
+    const args = agent.program
+      .split(" ")
+      .map((part) => {
+        if (part === "{prompt}") return prompt;
+        if (part === "{resume}") return run.resume ?? "";
+        if (part === "{answers}") return answerText;
+        return part;
+      })
+      .filter((part) => part !== "");
     const child = spawn(args[0], args.slice(1), { cwd: run.cwd, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString("utf8")));
     child.stderr.on("data", (chunk: Buffer) => (out += chunk.toString("utf8")));
-    child.on("error", (error) => resolve({ ok: false, note: error.message, output: out }));
-    child.on("close", (code) =>
-      resolve({ ok: code === 0, note: out.trim().split("\n").slice(-1)[0] ?? `退出码 ${code}`, output: out }),
+    child.on("error", (error) =>
+      resolve({ ok: false, note: error.message, output: out, session: null }),
     );
+    child.on("close", (code) => {
+      const session = readSession(out, agent.readSession) ?? run.resume ?? null;
+      resolve({
+        ok: code === 0,
+        note: out.trim().split("\n").slice(-1)[0] ?? `退出码 ${code}`,
+        output: out,
+        session,
+      });
+    });
   });
+}
+
+/** 从输出里读出会话编号。读不出来就是没有会话。 */
+function readSession(output: string, pattern?: string): string | null {
+  if (!pattern) return null;
+  const match = new RegExp(pattern).exec(output);
+  return match?.[1] ?? null;
 }
 
 const log = new FactLog(join(DATA_DIR, "facts.db"));
@@ -93,13 +134,30 @@ async function tick(): Promise<void> {
   for (const run of Object.values(view.active)) {
     if (handled.has(run.run)) continue;
     handled.add(run.run);
-    console.log(`[worker] run ${run.run} rule=${run.rule} to=${run.to} cwd=${run.cwd}`);
+    console.log(
+      `[worker] run ${run.run} rule=${run.rule} to=${run.to} cwd=${run.cwd}` +
+        (run.resume ? ` resume=${run.resume}` : "") +
+        (run.answers.length > 0 ? ` 收到 ${run.answers.length} 条回答` : ""),
+    );
     const result = await runAgent(run, rules);
+
+    const facts: Fact[] = [];
+    // 会话编号记下来：卡片要接回它，下一轮也要接着它。
+    if (result.session && result.session !== run.resume) {
+      const started: Fact = {
+        kind: "run.started",
+        seq: view.seq + 1,
+        at: Date.now(),
+        run: run.run,
+        session: result.session,
+      };
+      facts.push(started);
+      view = evolve(view, started);
+    }
 
     // Agent 的最后一条回复里可能有回执：ask 是提问，notice 是通知。
     // 回执写错不重做业务——没有回执就只记结局。
     const { receipt, summary } = parseReceipt(result.output);
-    const facts: Fact[] = [];
     if (receipt) {
       const cardFacts = cardFactsOf(view, run.run, run.rule, receipt, Date.now());
       for (const fact of cardFacts) {

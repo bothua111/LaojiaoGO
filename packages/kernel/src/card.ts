@@ -24,6 +24,8 @@ export type CardFact =
       fyi: boolean;
       rule: string | null;
       run: number | null;
+      /** 提问那一轮的会话；回答后要接回它。 */
+      session: string | null;
     }
   | {
       kind: "card.decided";
@@ -60,6 +62,8 @@ export type CardState_ = {
   fyi: boolean;
   rule: string | null;
   run: number | null;
+  /** 提问那一轮的会话；回答后要接回它。 */
+  session: string | null;
   createdAt: number;
   decidedAt: number | null;
   closedAt: number | null;
@@ -87,6 +91,7 @@ export function cardsFromFacts(facts: readonly CardFact[]): Map<number, CardStat
         fyi: fact.fyi,
         rule: fact.rule,
         run: fact.run,
+        session: fact.session,
         createdAt: fact.at,
         decidedAt: null,
         closedAt: fact.fyi ? fact.at : null,

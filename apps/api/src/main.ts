@@ -147,6 +147,7 @@ const server = createServer(async (req, res) => {
           id,
           { choice: Number.isInteger(choice) ? choice : undefined, text: text ?? undefined, by: "链接" },
           Date.now(),
+          loadRules(),
         );
         if (result.error) {
           res.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
@@ -176,6 +177,7 @@ const server = createServer(async (req, res) => {
         id,
         { choice: body.choice, text: body.text, by: "命令行" },
         Date.now(),
+        loadRules(),
       );
       if (result.error) {
         res.writeHead(400, { "content-type": "text/plain; charset=utf-8" });

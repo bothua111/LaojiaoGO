@@ -9,7 +9,8 @@
  * 同样的 (view, input, now) 永远得出同样的结果，因此可以重放、可以单测。
  */
 import type { Rule, RulesFile } from "@laojiaogo/contracts/rule.ts";
-import type { RawEvent } from "@laojiaogo/contracts/event.ts";
+import type { RawEvent, KernelEvent } from "@laojiaogo/contracts/event.ts";
+import { toKernelEvent } from "@laojiaogo/contracts/event.ts";
 import type { Receipt } from "@laojiaogo/contracts/card.ts";
 import { emptyView, eventKey, type Fact, type View } from "./view.ts";
 
@@ -17,10 +18,13 @@ import { emptyView, eventKey, type Fact, type View } from "./view.ts";
 export const MAX_HOPS = 8;
 
 /** 内核输入：一条事件或一次时钟推进。 */
-export type Input = { kind: "event"; event: RawEvent } | { kind: "tick" };
+export type Input = { kind: "event"; event: KernelEvent } | { kind: "tick" };
+
+/** 外部事件也可以直接交给 decide：缺省字段自动补上。 */
+export type EventInput = { kind: "event"; event: RawEvent | KernelEvent } | { kind: "tick" };
 
 /** 判断一条规则是否匹配这条事件。 */
-export function matches(rule: Rule, event: RawEvent): boolean {
+export function matches(rule: Rule, event: KernelEvent): boolean {
   const when = rule.when;
   if ("cron" in when) return false;
   return when.source === event.source && when.types.includes(event.type);
@@ -30,13 +34,13 @@ export function matches(rule: Rule, event: RawEvent): boolean {
  * 决策主入口：给定视图、输入、当前时间与规则，产出要落盘的事实。
  * 不修改 view，不产生副作用。
  */
-export function decide(view: View, input: Input, rules: RulesFile, now: number): Fact[] {
+export function decide(view: View, input: EventInput, rules: RulesFile, now: number): Fact[] {
   if (input.kind === "tick") {
     // 骨架阶段：定时推进暂不产生事实，留给后续「到期任务」实现。
     return [];
   }
 
-  const { event } = input;
+  const event: KernelEvent = toKernelEvent(input.event);
   const key = eventKey(event);
 
   // 去重：同一件事重复进来，只记一次。
@@ -49,7 +53,10 @@ export function decide(view: View, input: Input, rules: RulesFile, now: number):
 
   // 事件只带资料，派给谁/在哪跑/什么权限由规则决定。
   // Agent 交回的事件带 hops，超过上限只记录不派发。
-  const hops = 0;
+  const hops = event.hops ?? 0;
+  // 跳数熔断：Agent 交回的事件再派出去时累加，超过上限只记录不派发。
+  if (hops > MAX_HOPS) return facts;
+
   for (const rule of rules.rules) {
     if (!matches(rule, event)) continue;
     // 并发上限：该规则已跑满就不再派。
@@ -93,21 +100,39 @@ export function evolve(view: View, fact: Fact): View {
             cwd: fact.cwd,
             hops: fact.hops,
             startedAt: fact.at,
+            resume: fact.resume ?? null,
+            answers: fact.answers ?? [],
           },
         },
         nextRun: fact.run + 1,
       };
     }
+    case "run.started": {
+      return {
+        ...view,
+        seq: fact.seq,
+        sessions: { ...view.sessions, [fact.run]: fact.session },
+      };
+    }
     case "run.finished": {
       const run = view.active[fact.run];
-      if (!run) return { ...view, seq: fact.seq };
+      if (!run) {
+        return {
+          ...view,
+          seq: fact.seq,
+          outcomes: { ...view.outcomes, [fact.run]: fact.note },
+        };
+      }
       const active = { ...view.active };
       delete active[fact.run];
       return {
         ...view,
         seq: fact.seq,
         active,
+        outcomes: { ...view.outcomes, [fact.run]: fact.note },
         running: { ...view.running, [run.rule]: Math.max(0, (view.running[run.rule] ?? 1) - 1) },
+        // 事项记着最近一次结束的轮次：回答来了要接回它。
+        lastRunByLane: { ...view.lastRunByLane, [laneOf(run.rule, run.run)]: fact.run },
       };
     }
     case "card.opened": {
@@ -130,6 +155,7 @@ export function evolve(view: View, fact: Fact): View {
           fyi: fact.fyi,
           rule: fact.rule,
           run: fact.run,
+          session: fact.session,
           createdAt: fact.at,
           decidedAt: null,
           closedAt: fact.fyi ? fact.at : null,
@@ -193,6 +219,8 @@ export function cardFactsOf(
   const facts: Fact[] = [];
   let nextCard = view.nextCard;
   let seq = view.seq;
+  // 提问那一轮的会话：回答后要接回它。
+  const session = view.sessions[run] ?? null;
 
   for (const ask of receipt.ask) {
     if (ask.key && view.openCardKeys.has(ask.key)) continue;
@@ -211,6 +239,7 @@ export function cardFactsOf(
       fyi: false,
       rule: ruleName,
       run,
+      session,
     });
     nextCard += 1;
   }
@@ -231,6 +260,7 @@ export function cardFactsOf(
       fyi: notice.fyi,
       rule: ruleName,
       run,
+      session,
     });
     nextCard += 1;
   }
@@ -248,13 +278,16 @@ export function cardFactsOf(
  * 回答一张卡片。只有 open 状态的卡片接受回答，重复回答无效。
  *
  * `choice` 是从 0 起的选项下标；自由文字走 `text`。
- * 回答本身会变成一条 `card.answered` 事件，让规则可以接着派活。
+ *
+ * 回答本身会变成一条 `card.answered` 事件，重新入队原来的规则——
+ * 这就是「你拍板 → Agent 接着干」的闭环。
  */
 export function decideCardAnswer(
   view: View,
   cardId: number,
   given: { choice?: number; text?: string; by?: string },
   now: number,
+  rules?: RulesFile,
 ): { facts: Fact[]; error?: string } {
   const card = view.cards[cardId];
   if (!card) return { facts: [], error: "没有这张卡片" };
@@ -269,18 +302,89 @@ export function decideCardAnswer(
     }
   }
 
-  const seq = view.seq;
-  return {
-    facts: [
+  const chosen =
+    card.kind === "ask" && Number.isInteger(given.choice) ? card.options[given.choice!] : null;
+
+  let seq = view.seq;
+  const facts: Fact[] = [
+    {
+      kind: "card.decided",
+      seq: (seq += 1),
+      at: now,
+      card: cardId,
+      choice: Number.isInteger(given.choice) ? given.choice! : null,
+      answer: text,
+      by: given.by ?? null,
+    },
+  ];
+
+  // 通知类卡片答完就结案；提问类答完还要叫醒原来的 Agent。
+  if (card.kind === "notice") {
+    facts.push({ kind: "card.closed", seq: (seq += 1), at: now, card: cardId, reason: text ?? "已处理" });
+    return { facts };
+  }
+
+  // 闭环：回答变成一条新事件，重新入队原来的规则。
+  const rule = card.rule ? rules?.rules.find((r) => r.name === card.rule) : undefined;
+  if (!rule || card.run === null) return { facts };
+
+  // 并发上限：规则已经跑满就不再排，这一轮的回答照样记着。
+  if ((view.running[rule.name] ?? 0) >= rule.parallel) return { facts };
+
+  const event: KernelEvent = {
+    source: "card",
+    type: "card.answered",
+    subject: card.title,
+    payload: {
+      card: cardId,
+      title: card.title,
+      choice: chosen,
+      text,
+      by: given.by ?? null,
+      about: card.about,
+    },
+    hops: 0,
+    resumeRun: card.run,
+  };
+
+  const eventKeyValue = eventKey(event);
+  if (view.seen.has(eventKeyValue)) return { facts };
+
+  facts.push({ kind: "event.accepted", seq: (seq += 1), at: now, event });
+
+  const run = view.nextRun;
+  // 尽量接回原来的会话：那个会话对应的是提问那一轮。
+  const originSession = card.run !== null ? view.sessions[card.run] : undefined;
+  const sessionTaken = Object.values(view.active).some(
+    (other) => other.run !== card.run && other.resume !== null && other.resume === originSession,
+  );
+  const resume = rule.resume && originSession && !sessionTaken ? originSession : null;
+
+  facts.push({
+    kind: "run.dispatched",
+    seq: (seq += 1),
+    at: now,
+    run,
+    rule: rule.name,
+    to: rule.to,
+    cwd: rule.cwd,
+    hops: 0,
+    resume,
+    answers: [
       {
-        kind: "card.decided",
-        seq: seq + 1,
-        at: now,
         card: cardId,
-        choice: Number.isInteger(given.choice) ? given.choice! : null,
-        answer: text,
+        title: card.title,
+        choice: chosen,
+        text,
         by: given.by ?? null,
       },
     ],
-  };
+  });
+
+  return { facts };
+}
+
+/** 事项的键：同一条规则下同一个对象算一件事。 */
+export function laneOf(rule: string, run: number): string {
+  return `${rule}#${run}`;
 }

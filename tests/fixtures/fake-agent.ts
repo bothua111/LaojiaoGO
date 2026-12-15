@@ -3,8 +3,16 @@
  * 测试用的假 Agent：按环境变量交回不同的回执。
  *
  * 用来验证 worker 能正确解析回执并开出卡片，不用真的登录 codex。
+ *
+ * 它也模拟真实 Agent 的会话行为：
+ * - 第一次跑输出一个会话号
+ * - 带着 {resume} 跑时输出同一个会话号（说明会话接上了）
+ * - 收到 {answers} 时说明收到了回答
  */
 const mode = process.env.FAKE_AGENT_MODE ?? "ask";
+const resume = process.env.FAKE_AGENT_RESUME ?? "";
+const gotAnswers = process.env.FAKE_AGENT_ANSWERS ?? "";
+const session = resume || "sess-fake-1";
 
 const outputs: Record<string, string> = {
   ask: [
@@ -18,7 +26,10 @@ const outputs: Record<string, string> = {
     "\n",
   ),
   plain: ["就是一句话，没有回执。"].join("\n"),
+  done: ["收到，接着干完了。"].join("\n"),
 };
 
 process.stdout.write(outputs[mode] ?? outputs.plain);
+process.stdout.write(`\nSESSION=${session}\n`);
+if (gotAnswers) process.stdout.write(`ANSWERS=${gotAnswers}\n`);
 process.exit(0);

@@ -35,7 +35,19 @@ export const RuleSchema = z
 
 export const RulesFileSchema = z
   .object({
-    agents: z.record(z.string(), z.object({ program: z.string().min(1) }).strict()).default({}),
+    agents: z
+      .record(
+        z.string(),
+        z
+          .object({
+            /** 命令行。`{prompt}` 换成规则提示词，`{resume}` 换成要接着的会话，`{answers}` 换成回答。 */
+            program: z.string().min(1),
+            /** 从输出里读出会话编号；没有就开新会话。 */
+            readSession: z.string().min(1).optional(),
+          })
+          .strict(),
+      )
+      .default({}),
     rules: z.array(RuleSchema).default([]),
   })
   .strict();
