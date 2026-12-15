@@ -54,6 +54,8 @@ LaojiaoGO/
 │   ├── api/               # 入站 API：收事件、报状态
 │   └── worker/            # 执行器：领活、跑 Agent、写回执
 ├── tests/                 # 契约与内核行为测试
+├── deploy/
+│   └── install-service.sh # systemd user service 安装器
 ├── docker-compose.yml     # 只跑有状态依赖（postgres + redis）
 ├── rules.json             # 规则：交给谁、在哪个目录、什么权限
 └── 参考项目/               # 本地参考的上游仓库（不纳入版本管理）
@@ -104,6 +106,41 @@ curl -X POST http://127.0.0.1:3001/api/events \
   -d '{"source":"manual","type":"demo.ping","subject":"test-1"}'
 curl http://127.0.0.1:3001/api/state
 ```
+
+## 常驻运行（Linux / WSL2）
+
+```bash
+./deploy/install-service.sh              # 装成 systemd user service 并启动
+./deploy/install-service.sh --uninstall  # 停掉并移除
+```
+
+装好后 api 与 worker 在登录后常驻、挂了 10 秒自动重启。日志在
+`~/.local/state/laojiaogo/`，用 `journalctl --user -u laojiaogo-api -f` 跟进。
+
+用 **user service**（`~/.config/systemd/user/`）而不是系统服务，和 agent-autoloop、
+kiteline、orca 的做法一致：不需要 root，不与系统服务冲突。
+
+### WSL2 上的三个前置条件
+
+| 条件 | 不处理的后果 | 处理方式 |
+|---|---|---|
+| 开启 systemd | `systemctl` 完全不可用 | `/etc/wsl.conf` 里 `[boot] systemd=true` |
+| 安装 dbus | `systemctl` 报 "Failed to connect to bus" | `sudo apt install -y dbus` |
+| 补 `XDG_RUNTIME_DIR` | `systemctl --user` 不可用，服务起不来 | 见下方 drop-in |
+| 开启 linger | 关掉终端后服务被回收 | `sudo loginctl enable-linger $USER` |
+
+WSL 里 `pam_systemd` 缺失，`systemd --user` 启动时拿不到 `XDG_RUNTIME_DIR`，
+需要补一个 drop-in：
+
+```ini
+# /etc/systemd/system/user@.service.d/10-xdg-runtime-dir.conf
+[Service]
+Environment=XDG_RUNTIME_DIR=/run/user/%i
+```
+
+> 注意：WSL 里 `loginctl show-user` 会报 "not logged in or lingering"，这是
+> `pam_systemd` 缺失导致的已知现象；只要 `/var/lib/systemd/linger/<用户>` 文件存在，
+> linger 就是生效的。
 
 
 ## 参与贡献
