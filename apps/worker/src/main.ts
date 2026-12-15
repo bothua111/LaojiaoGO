@@ -50,7 +50,7 @@ function loadRules(): RulesFile {
 async function runAgent(
   run: ActiveRun,
   rules: RulesFile,
-): Promise<{ ok: boolean; note: string; output: string; session: string | null }> {
+): Promise<{ ok: boolean; note: string; output: string; text: string; session: string | null }> {
   const agent = rules.agents[run.to];
   const rule = rules.rules.find((r) => r.name === run.rule);
   if (!agent || !rule) {
@@ -58,6 +58,7 @@ async function runAgent(
       ok: false,
       note: `规则 ${run.rule} 或 Agent ${run.to} 不存在`,
       output: "",
+      text: "",
       session: null,
     };
   }
@@ -100,6 +101,7 @@ async function runAgent(
       ok: result.code === 0,
       note: output.split("\n").slice(-1)[0] ?? `退出码 ${result.code}`,
       output,
+      text: resolved.readText ? resolved.readText(output) : output,
       session,
     };
   }
@@ -116,7 +118,7 @@ async function runAgent(
     child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString("utf8")));
     child.stderr.on("data", (chunk: Buffer) => (out += chunk.toString("utf8")));
     child.on("error", (error) =>
-      resolve({ ok: false, note: error.message, output: out, session: null }),
+      resolve({ ok: false, note: error.message, output: out, text: out, session: null }),
     );
     child.on("close", (code) => {
       const session = readSession(out, resolved.readSession) ?? run.resume ?? null;
@@ -124,6 +126,7 @@ async function runAgent(
         ok: code === 0,
         note: out.trim().split("\n").slice(-1)[0] ?? `退出码 ${code}`,
         output: out,
+        text: resolved.readText ? resolved.readText(out) : out,
         session,
       });
     });
@@ -174,7 +177,8 @@ async function tick(): Promise<void> {
 
     const facts: Fact[] = [];
     // 会话编号记下来：卡片要接回它，下一轮也要接着它。
-    if (result.session && result.session !== run.resume) {
+    // 接着上轮的会话时也要记——这一轮自己开的卡片得知道它属于哪个会话。
+    if (result.session && view.sessions[run.run] !== result.session) {
       const started: Fact = {
         kind: "run.started",
         seq: view.seq + 1,
@@ -188,7 +192,8 @@ async function tick(): Promise<void> {
 
     // Agent 的最后一条回复里可能有回执：ask 是提问，notice 是通知。
     // 回执写错不重做业务——没有回执就只记结局。
-    const { receipt, summary } = parseReceipt(result.output);
+    // 正文从工具的机器可读输出里取：直接找原始输出会被转义过的引号绊住。
+    const { receipt, summary } = parseReceipt(result.text);
     if (receipt) {
       const cardFacts = cardFactsOf(view, run.run, run.rule, receipt, Date.now());
       for (const fact of cardFacts) {

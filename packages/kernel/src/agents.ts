@@ -30,11 +30,66 @@ export type AgentAdapter = {
   resumeArgs?: string[];
   /** 从输出里读出会话编号的正则；第一个捕获组是编号。 */
   readSession?: string;
+  /**
+   * 从输出里取回复正文的函数。
+   *
+   * 为什么要单独取：这些工具的机器可读输出把回复包在 JSON 里，
+   * 直接拿原始输出找回执代码块会找不到（引号被转义了）。
+   */
+  readText?: (output: string) => string;
   /** 额外环境变量（electron 需要 ELECTRON_RUN_AS_NODE）。 */
   env?: Record<string, string>;
   /** Windows 侧可执行文件的候选位置（Windows 形式），按顺序找第一个存在的。 */
   windowsPaths?: string[];
 };
+
+/**
+ * 从一段 JSON 里取字符串字段。
+ *
+ * 这些工具的输出是一行一个 JSON（JSONL）或者一个 JSON 对象，
+ * 回复正文被包在字段里，直接找代码块会被转义过的引号绊住。
+ */
+function jsonStringField(output: string, field: string): string | null {
+  for (const line of output.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{")) continue;
+    try {
+      const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+      const value = parsed[field];
+      if (typeof value === "string") return value;
+    } catch {
+      // 不是完整 JSON 行，跳过。
+    }
+  }
+  return null;
+}
+
+/**
+ * CodeBuddy 的 JSON 输出：{"type":"result","result":"回复正文",...}
+ */
+function readCodeBuddyText(output: string): string {
+  return jsonStringField(output, "result") ?? output;
+}
+
+/**
+ * opencode 的 JSONL 输出：每行一个事件，正文在 `part.text` 里。
+ */
+function readOpencodeText(output: string): string {
+  const parts: string[] = [];
+  for (const line of output.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{")) continue;
+    try {
+      const parsed = JSON.parse(trimmed) as { type?: string; part?: { type?: string; text?: string } };
+      if (parsed.type === "text" && parsed.part?.type === "text" && parsed.part.text) {
+        parts.push(parsed.part.text);
+      }
+    } catch {
+      // 不是完整 JSON 行，跳过。
+    }
+  }
+  return parts.length > 0 ? parts.join("\n") : output;
+}
 
 /**
  * 内置适配器表。
@@ -60,6 +115,7 @@ export const ADAPTERS: AgentAdapter[] = [
     args: ["--cli", "--print", "{prompt}", "--output-format", "json"],
     resumeArgs: ["--cli", "--print", "{prompt}", "--output-format", "json", "--resume", "{resume}"],
     readSession: '"session_id"\\s*:\\s*"([^"]+)"',
+    readText: readCodeBuddyText,
     // 不设这个变量 electron 会开窗口，然后什么都不输出就退出。
     env: { ELECTRON_RUN_AS_NODE: "1" },
   },
@@ -75,6 +131,7 @@ export const ADAPTERS: AgentAdapter[] = [
     args: ["--cli", "--print", "{prompt}", "--output-format", "json"],
     resumeArgs: ["--cli", "--print", "{prompt}", "--output-format", "json", "--resume", "{resume}"],
     readSession: '"session_id"\\s*:\\s*"([^"]+)"',
+    readText: readCodeBuddyText,
     env: { ELECTRON_RUN_AS_NODE: "1" },
   },
   {
@@ -87,6 +144,7 @@ export const ADAPTERS: AgentAdapter[] = [
     args: ["run", "{prompt}", "--format", "json"],
     resumeArgs: ["run", "{prompt}", "--format", "json", "-s", "{resume}"],
     readSession: '"sessionID"\\s*:\\s*"([^"]+)"',
+    readText: readOpencodeText,
   },
   {
     // 实测：`qoderclicn -p "提示词"`，`-r/--resume [id]`，`-o/--output-format`
@@ -152,6 +210,7 @@ export function resolveAgent(
   args: string[];
   resumeArgs?: string[];
   readSession?: string;
+  readText?: (output: string) => string;
   env?: Record<string, string>;
 } {
   const named = adapterNamed(name) ?? adapterNamed(agent.program ?? "");
@@ -171,6 +230,7 @@ export function resolveAgent(
           : named.resumeArgs
         : undefined,
       readSession: named.readSession,
+      readText: named.readText,
       env: named.env,
     };
   }

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { adapterNamed, expandArgs, resolveAgent } from "@laojiaogo/kernel/agents.ts";
 import { toLinuxPath, toWindowsPath } from "@laojiaogo/kernel/windows-bridge.ts";
+import { parseReceipt } from "@laojiaogo/contracts/card.ts";
 
 /**
  * Agent 适配器与 Windows 桥接。
@@ -84,6 +85,52 @@ test("占位符展开", () => {
 test("没有续接会话时不留下空参数", () => {
   const args = expandArgs(["run", "{prompt}", "-s", "{resume}"], "干活", null);
   assert.deepEqual(args, ["run", "干活", "-s"]);
+});
+
+// 回复正文要从工具的机器可读输出里取出来。
+// 这是踩过的坑：CodeBuddy 把回复包在 JSON 的 result 字段里，
+// 直接在原始输出里找代码块会被转义过的引号绊住，回执就丢了。
+test("从 CodeBuddy 的 JSON 输出里取回复正文", () => {
+  const adapter = mustAdapter("workbuddy");
+  assert.ok(adapter.readText, "CodeBuddy 适配器没有 readText");
+  const output = JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    result: '```agent-autoloop\n{"ask":[{"title":"选个颜色"}]}\n```',
+    session_id: "s-1",
+  });
+  const text = adapter.readText(output);
+  assert.ok(text.includes("agent-autoloop"), `正文没取出来：${text}`);
+  assert.ok(text.includes('"title":"选个颜色"'), "正文里的引号被转义了");
+});
+
+// 取出来的正文要能真的解析成回执。
+test("取出的正文能解析成回执", () => {
+  const adapter = mustAdapter("workbuddy");
+  const output = JSON.stringify({
+    type: "result",
+    result: '```agent-autoloop\n{"ask":[{"title":"选个颜色","options":["红","蓝"]}]}\n```',
+  });
+  const parsed = parseReceipt(adapter.readText!(output));
+  assert.ok(parsed.receipt, "没解析出回执");
+  assert.equal(parsed.receipt.ask.length, 1);
+  assert.equal(parsed.receipt.ask[0].title, "选个颜色");
+});
+
+// opencode 的 JSONL：正文在 part.text 里，要按顺序拼起来。
+test("从 opencode 的 JSONL 里取回复正文", () => {
+  const adapter = mustAdapter("opencode");
+  assert.ok(adapter.readText, "opencode 适配器没有 readText");
+  const output = [
+    JSON.stringify({ type: "step_start", sessionID: "s-1" }),
+    JSON.stringify({ type: "text", part: { type: "text", text: "第一段" } }),
+    JSON.stringify({ type: "text", part: { type: "text", text: "第二段" } }),
+    JSON.stringify({ type: "step_finish", sessionID: "s-1" }),
+  ].join("\n");
+  const text = adapter.readText(output);
+  assert.ok(text.includes("第一段"), "第一段没了");
+  assert.ok(text.includes("第二段"), "第二段没了");
 });
 
 // 自定义 program 的回落：没写 type 就按后缀猜。
