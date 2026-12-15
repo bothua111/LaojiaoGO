@@ -26,25 +26,54 @@ export class FactLog {
   constructor(file: string) {
     mkdirSync(dirname(file), { recursive: true });
     this.#db = new DatabaseSync(file);
-    this.#db.exec("PRAGMA journal_mode = WAL;");
+    // api 与 worker 是独立进程、共享同一个日志文件。
+    // busy_timeout 让撞锁时排队等待而不是立刻失败；WAL 让读写可以并发。
+    this.#db.exec("PRAGMA busy_timeout = 5000;");
+    // 切 WAL 需要短暂独占锁，并发启动时会 busy；重试到拿到为止。
+    this.#retry(() => this.#db.exec("PRAGMA journal_mode = WAL;"));
     this.#db.exec("PRAGMA synchronous = FULL;");
-    this.#db.exec(SCHEMA);
+    this.#retry(() => this.#db.exec(SCHEMA));
   }
 
-  /** 追加一批事实，同一事务写入，写完才算数。 */
+  /** 在 SQLITE_BUSY 时重试，最多 5 秒。 */
+  #retry(fn: () => void): void {
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      try {
+        fn();
+        return;
+      } catch (error) {
+        const code = (error as { errcode?: number }).errcode;
+        // 5 = SQLITE_BUSY，6 = SQLITE_LOCKED
+        if ((code === 5 || code === 6) && Date.now() < deadline) {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+          continue;
+        }
+        throw error;
+      }
+    }
+  }
+
+  /** 追加一批事实，同一事务写入，写完才算数。撞锁时整笔重试。 */
   append(facts: readonly Fact[]): void {
     if (facts.length === 0) return;
     const insert = this.#db.prepare("INSERT INTO facts (seq, kind, at, body) VALUES (?, ?, ?, ?)");
-    this.#db.exec("BEGIN");
-    try {
-      for (const fact of facts) {
-        insert.run(fact.seq, fact.kind, fact.at, JSON.stringify(fact));
+    this.#retry(() => {
+      this.#db.exec("BEGIN IMMEDIATE");
+      try {
+        for (const fact of facts) {
+          insert.run(fact.seq, fact.kind, fact.at, JSON.stringify(fact));
+        }
+        this.#db.exec("COMMIT");
+      } catch (error) {
+        try {
+          this.#db.exec("ROLLBACK");
+        } catch {
+          // 事务已被 SQLite 自动回滚，忽略。
+        }
+        throw error;
       }
-      this.#db.exec("COMMIT");
-    } catch (error) {
-      this.#db.exec("ROLLBACK");
-      throw error;
-    }
+    });
   }
 
   /** 读出全部事实，按 seq 升序。 */
