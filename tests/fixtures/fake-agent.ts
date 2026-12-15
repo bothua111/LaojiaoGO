@@ -10,9 +10,12 @@
  * - 收到 {answers} 时说明收到了回答
  */
 const mode = process.env.FAKE_AGENT_MODE ?? "ask";
-const resume = process.env.FAKE_AGENT_RESUME ?? "";
-const gotAnswers = process.env.FAKE_AGENT_ANSWERS ?? "";
+const resume = process.env.LAOJIAOGO_RESUME ?? "";
+const gotAnswers = process.env.LAOJIAOGO_ANSWERS ?? "";
 const session = resume || "sess-fake-1";
+
+// 收到回答就收工，不再重复提问——真实 Agent 收到答案后应该把事做完。
+const effective = gotAnswers ? (mode === "ask" ? "done" : mode) : mode;
 
 const outputs: Record<string, string> = {
   ask: [
@@ -29,7 +32,7 @@ const outputs: Record<string, string> = {
   done: ["收到，接着干完了。"].join("\n"),
 };
 
-process.stdout.write(outputs[mode] ?? outputs.plain);
+process.stdout.write(outputs[effective] ?? outputs.plain);
 process.stdout.write(`\nSESSION=${session}\n`);
 if (gotAnswers) process.stdout.write(`ANSWERS=${gotAnswers}\n`);
 process.exit(0);

@@ -80,7 +80,17 @@ function runAgent(
         return part;
       })
       .filter((part) => part !== "");
-    const child = spawn(args[0], args.slice(1), { cwd: run.cwd, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(args[0], args.slice(1), {
+      cwd: run.cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+      // 会话与回答同时走环境变量：命令行参数放不下长文本，
+      // 而且真实 Agent（codex、claude）也习惯从环境或 stdin 读补充资料。
+      env: {
+        ...process.env,
+        ...(run.resume ? { LAOJIAOGO_RESUME: run.resume } : {}),
+        ...(answerText ? { LAOJIAOGO_ANSWERS: answerText } : {}),
+      },
+    });
     let out = "";
     child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString("utf8")));
     child.stderr.on("data", (chunk: Buffer) => (out += chunk.toString("utf8")));
