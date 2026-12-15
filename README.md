@@ -47,12 +47,13 @@
 LaojiaoGO/
 ├── .github/workflows/     # CI：类型检查、测试、冒烟、Docker Compose
 ├── packages/
-│   ├── contracts/         # 共享契约：事件、规则（zod 校验）
-│   ├── kernel/            # 调度内核：纯函数决策 + 视图重放，零运行时依赖
+│   ├── contracts/         # 共享契约：事件、规则、卡片（zod 校验）
+│   ├── kernel/            # 调度内核：纯函数决策 + 视图重放 + 卡片页，零运行时依赖
 │   └── store/             # 事实日志：node:sqlite 只追加，视图从中重建
 ├── apps/
-│   ├── api/               # 入站 API：收事件、报状态
-│   └── worker/            # 执行器：领活、跑 Agent、写回执
+│   ├── api/               # 入站 API：收事件、报状态、开卡片
+│   ├── worker/            # 执行器：领活、跑 Agent、解析回执、送卡片
+│   └── cli/               # 命令行：status / cards / answer
 ├── tests/                 # 契约与内核行为测试
 ├── deploy/
 │   └── install-service.sh # systemd user service 安装器
@@ -69,15 +70,61 @@ LaojiaoGO/
 - **事实日志是唯一权威**：视图随时可从日志重放重建，不写数据迁移。
 - **指令数据分离**：外部事件只能带资料；派给谁、在哪跑、什么权限只由本机 `rules.json` 决定，事件里带 `cwd`/`agent`/`access` 一律拒收。
 - **应用进程不进容器**：api / worker 用 systemd user service 托管；Docker 只跑 postgres 与 redis。
+- **卡片页零脚本**：Agent 写的内容全部转义，页面只能加载它自己的样式。
+
+## 审批卡片
+
+Agent 跑到需要你拍板的地方，就在最后一条回复里附一个代码块：
+
+````text
+需要你决定发货方式。
+
+```agent-autoloop
+{ "ask": [{ "title": "怎么发货", "text": "两种方式今天都能发出", "options": ["快递", "自提"], "recommend": 0 }] }
+```
+````
+
+中台会开一张卡片，送到你的通知通道，同时给你一个链接。点开是一个表单页，
+选一个或写一句就提交回来——不需要登录、不跑脚本、不依赖中台的其它东西。
+
+```bash
+laojiaogo cards              # 列出卡片
+laojiaogo answer 1 2         # 回答第 1 张卡片，选第 2 项
+laojiaogo answer 1 "换个想法" # 回答第 1 张卡片，写一句
+```
+
+回执支持三种：
+
+| 字段 | 用途 |
+|---|---|
+| `ask` | 提问。等你选，选完才算数。 |
+| `notice` | 通知。只是告知，`fyi: true` 表示不需要按钮。 |
+| `resolve` | 结掉之前某张卡片。 |
+
+回执写错**不重做已经完成的业务**——解析失败就当没有回执，只记结局。
+
+卡片链接的凭据由主密钥（`LAOJIAOGO_SECRET`）派生，从不落库；改了密钥旧链接就失效。
+
+### 通知通道
+
+设一个环境变量就是一个 webhook 通道（飞书、钉钉、企业微信都能用）：
+
+```bash
+LAOJIAOGO_CHANNEL_FEISHU_URL=https://open.feishu.cn/open-apis/bot/v2/hook/xxxx
+LAOJIAOGO_CHANNEL_FEISHU_HEADER={"Authorization":"Bearer xxx"}   # 可选
+```
+
+送不出去不影响卡片本身——链接还在那儿等你回答。
 
 ## 路线图
 
 - [x] 仓库初始化：MIT 协议、目录约定、贡献指南、CI
 - [x] 骨架：契约 / 内核 / 事实日志 / api / worker / 依赖容器
+- [x] 常驻部署：systemd user service + compose
+- [x] 审批卡片：契约、内核、卡片页、通知通道、CLI
 - [ ] 热点引擎：信源采集、精选评分、事件聚簇、成稿与发布
-- [ ] Agent 中台：插件体系、审批卡片、多轮会话续接
+- [ ] Agent 插件体系与多轮会话续接
 - [ ] 远程端：移动端 / 微信小程序遥控入口
-- [ ] 一键部署：systemd 单元 + compose
 
 ## 本地开发
 
