@@ -1,6 +1,9 @@
 {
   "agents": {
-    "codex": { "program": "codex exec {prompt}" }
+    "codex": {
+      "program": "codex exec {prompt}",
+      "readSession": "session_id:\\s*(\\S+)"
+    }
   },
   "rules": [
     {
@@ -8,9 +11,9 @@
       "when": { "source": "manual", "types": ["demo.ping"] },
       "to": "codex",
       "cwd": ".",
-      "prompt": "这是一次试跑，回一句话说明你收到了这条事件。",
+      "prompt": "这是一次试跑，回一句话说明你收到了这条事件。需要我拍板时，在最后一条回复里附一个 agent-autoloop 代码块。",
       "parallel": 1,
-      "resume": false
+      "resume": true
     }
   ]
 }

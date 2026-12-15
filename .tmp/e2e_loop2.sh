@@ -16,7 +16,7 @@ cat > /tmp/ljg-loop2-rules.json <<'EOF'
   "rules": [
     {
       "name": "发货确认",
-      "when": { source: "manual", types: ["demo.ping"] },
+      "when": { "source": "manual", "types": ["demo.ping"] },
       "to": "fake",
       "cwd": "/home/ubuntu/projects/LaojiaoGO",
       "prompt": "试试",
