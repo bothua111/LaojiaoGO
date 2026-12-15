@@ -22,7 +22,10 @@ export type Fact =
       /** 跳数：Agent 交回的事件再派出去时累加，超过上限停止派发。 */
       hops: number;
     }
-  | { kind: "run.finished"; seq: number; at: number; run: number; ok: boolean; note: string };
+  | { kind: "run.finished"; seq: number; at: number; run: number; ok: boolean; note: string }
+  | CardFact;
+
+import type { CardFact, CardState_ } from "./card.ts";
 
 export type FactKind = Fact["kind"];
 
@@ -48,11 +51,26 @@ export type View = {
   nextRun: number;
   /** 已经处理过的事件指纹，用于去重。 */
   seen: Set<string>;
+  /** 全部卡片，按编号。 */
+  cards: Record<number, CardState_>;
+  /** 下一张卡片编号。 */
+  nextCard: number;
+  /** 已经用过的卡片 key（同事项同 key 只开一张）。 */
+  openCardKeys: Set<string>;
 };
 
 /** 空视图。从零重建日志时从这里开始。 */
 export function emptyView(): View {
-  return { seq: 0, running: {}, active: {}, nextRun: 1, seen: new Set() };
+  return {
+    seq: 0,
+    running: {},
+    active: {},
+    nextRun: 1,
+    seen: new Set(),
+    cards: {},
+    nextCard: 1,
+    openCardKeys: new Set(),
+  };
 }
 
 /** 事件指纹：同一来源、类型、对象视为同一件事。 */

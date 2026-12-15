@@ -8,7 +8,7 @@
 import { z } from "zod";
 
 /** 事件来源：谁把这件事变成了一条事件。 */
-export const EventSourceSchema = z.enum(["cron", "http", "github", "manual", "agent"]);
+export const EventSourceSchema = z.enum(["cron", "http", "github", "manual", "agent", "card"]);
 
 /** 事件类型：`issues.opened`、`cron.tick` 这类点分命名。 */
 export const EventTypeSchema = z
