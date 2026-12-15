@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  placeholder:
+    name: Placeholder
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Repository layout check
+        run: |
+          set -euo pipefail
+          for f in README.md LICENSE CONTRIBUTING.md .gitignore .gitattributes; do
+            test -f "$f" || { echo "missing required file: $f"; exit 1; }
+          done
+          if [ -n "$(git ls-files '参考项目/*')" ]; then
+            echo "参考项目/ 不应纳入版本管理"
+            exit 1
+          fi
+
+      - name: Placeholder
+        run: echo "尚无构建步骤，功能模块落地后在此替换为真实的 lint / test / build 流程。"

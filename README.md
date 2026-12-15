@@ -1,0 +1,89 @@
+<p align="center">
+  <b>LaojiaoGO</b><br>
+  <sub>把 AI 热点、Agent 编排和远程遥控，做成能落地的一套东西</sub>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-176b75?style=flat-square" alt="MIT License"></a>
+  <a href="https://github.com/bothua111/LaojiaoGO"><img src="https://img.shields.io/badge/repo-bothua111%2FLaojiaoGO-176b75?style=flat-square" alt="bothua111/LaojiaoGO"></a>
+  <img src="https://img.shields.io/badge/status-early%20stage-202a30?style=flat-square" alt="Status: Early Stage">
+</p>
+
+<p align="center">
+  <a href="#这是什么">这是什么</a> ·
+  <a href="#想解决什么">想解决什么</a> ·
+  <a href="#项目结构">项目结构</a> ·
+  <a href="#路线图">路线图</a> ·
+  <a href="#本地开发">本地开发</a> ·
+  <a href="#参与贡献">参与贡献</a>
+</p>
+
+---
+
+## 这是什么
+
+**LaojiaoGO** 是一个开源实验场：把三类每天真实消耗人力的事情拼成一套可复用的工程设施——
+
+1. **信息入口**：自动从一批信源采集 AI / 行业动态，用模型做筛选、评分、聚类和成稿；
+2. **Agent 中台**：让命令行 Agent 在后台自己接活、自己跟进到底，只在需要人拍板时才打扰你；
+3. **远程遥控**：把跑在你自己电脑上的 Agent 会话，搬到手机 / 平板 / 手表上继续跟进。
+
+三件事单独看都有成熟开源实现，本项目的价值在于把它们接在一起，并按“一个人也能运维”的标准做轻。
+
+> **当前状态：早期搭建期。** 仓库刚初始化，先把地基和约定立住，功能模块会按路线图逐步落地。
+
+## 想解决什么
+
+| 现状痛点 | LaojiaoGO 的做法 |
+|---|---|
+| 每天要手动翻几十个信源，眼睛和时间都不够 | 采集 → 预筛 → 独立双评 → 聚簇 → 日报，全流程公开提示词，按你的行业替换 |
+| Agent 必须人守着终端，人一走事情就断 | 零外部依赖的调度内核，Agent / 通知通道 / 信源全部可插拔 |
+| Agent 跑在本地电脑，人不在电脑前就抓瞎 | 手机 / 微信小程序远程查看进度、审批、派新任务 |
+| 机器上装一堆互相打架的 Agent 配置 | 一份配置接新 Agent，不改 Agent 源码 |
+
+## 项目结构
+
+```
+LaojiaoGO/
+├── .github/workflows/     # CI
+├── docs/                  # 设计文档与调研报告
+├── 参考项目/               # 本地参考的上游仓库（不纳入版本管理）
+└── README.md
+```
+
+`参考项目/` 存放只读的对照实现（各自带独立 `.git`），用于借鉴而非直接搬运，**不进入本仓历史**。
+
+## 路线图
+
+- [x] 仓库初始化：MIT 协议、目录约定、贡献指南、CI 占位
+- [ ] 热点引擎：信源采集、精选评分、事件聚簇、成稿与发布
+- [ ] Agent 中台：调度内核、插件体系、审批卡片
+- [ ] 远程端：移动端 / 微信小程序遥控入口
+- [ ] 一键部署：Docker Compose 拉起全套服务
+
+## 本地开发
+
+```bash
+git clone https://github.com/bothua111/LaojiaoGO.git
+cd LaojiaoGO
+```
+
+依赖安装与启动命令会随首个功能模块落地一并补充到本节。
+
+## 参与贡献
+
+欢迎提 Issue 和 PR，细节见 [CONTRIBUTING.md](CONTRIBUTING.md)。本项目采用 MIT 协议，详见 [LICENSE](LICENSE)。
+
+## 参考与致谢
+
+本项目在设计过程中参考了以下开源项目的思路，在此致谢：
+
+- [Agent Autoloop](https://github.com/) —— 命令行 Agent 的自动化调度内核
+- [AIHOT](https://aihot.news/) —— 行业热点采集、精选与成稿框架
+- [Kiteline](https://tars.betac.cn) —— 跨设备遥控本地 Agent 会话
+
+上述项目版权归各自作者所有；本仓库不使用其名称与 Logo。参考代码若被引入，会在对应文件处注明来源与原协议。
+
+## License
+
+[MIT](LICENSE) © 2026 LaojiaoGO Contributors

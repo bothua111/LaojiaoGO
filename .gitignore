@@ -1,0 +1,48 @@
+# 本地参考资料：各自带独立 .git 的上游仓库，仅作本地参考，不纳入本仓版本管理
+参考项目/
+
+# 本地生成的调研报告（一次性产物，不入库）
+aihot_信源对比.html
+
+# 依赖与构建产物
+node_modules/
+dist/
+build/
+out/
+*.tsbuildinfo
+
+# 环境变量与本地配置
+.env
+.env.*
+!.env.example
+*.local
+
+# 日志与缓存
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.cache/
+coverage/
+.turbo/
+.next/
+
+# 编辑器与操作系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# 数据库与数据卷
+*.sqlite
+*.sqlite3
+*.db
+data/
