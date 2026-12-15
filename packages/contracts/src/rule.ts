@@ -1,0 +1,56 @@
+/**
+ * 规则契约：中台照规则决定「交给谁、在哪个目录、什么权限」。
+ *
+ * 规则只从本机的 rules.json 读，外部事件永远影响不了这些字段。
+ */
+import { z } from "zod";
+
+/** 触发条件：定时或事件。二者只能有一个。 */
+export const TriggerSchema = z.union([
+  z.object({ cron: z.string().min(1) }).strict(),
+  z
+    .object({
+      source: z.string().min(1),
+      types: z.array(z.string().min(1)).min(1),
+    })
+    .strict(),
+]);
+
+/** 一条规则。 */
+export const RuleSchema = z
+  .object({
+    name: z.string().min(1).max(80),
+    when: TriggerSchema,
+    /** 交给哪个已登记的 Agent。 */
+    to: z.string().min(1),
+    /** 在哪个目录执行；必须是本机路径，事件无法覆盖。 */
+    cwd: z.string().min(1),
+    prompt: z.string().min(1),
+    /** 同一规则同时最多跑几轮。 */
+    parallel: z.number().int().min(1).max(10).default(1),
+    /** 是否接着上一轮的会话继续。 */
+    resume: z.boolean().default(false),
+  })
+  .strict();
+
+export const RulesFileSchema = z
+  .object({
+    agents: z.record(z.string(), z.object({ program: z.string().min(1) }).strict()).default({}),
+    rules: z.array(RuleSchema).default([]),
+  })
+  .strict();
+
+export type Trigger = z.infer<typeof TriggerSchema>;
+export type Rule = z.infer<typeof RuleSchema>;
+export type RulesFile = z.infer<typeof RulesFileSchema>;
+
+/** 校验规则文件；写错了直接报错，不静默跳过。 */
+export function parseRulesFile(input: unknown): RulesFile {
+  const result = RulesFileSchema.safeParse(input);
+  if (!result.success) {
+    throw new Error(
+      `规则文件不合规：${result.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("；")}`,
+    );
+  }
+  return result.data;
+}

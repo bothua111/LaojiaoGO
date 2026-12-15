@@ -46,3 +46,4 @@ venv/
 *.sqlite3
 *.db
 data/
+.data/

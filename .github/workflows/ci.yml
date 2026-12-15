@@ -10,12 +10,17 @@ permissions:
   contents: read
 
 jobs:
-  placeholder:
-    name: Placeholder
+  check:
+    name: Check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          package-manager-cache: false
 
       - name: Repository layout check
         run: |
@@ -28,5 +33,54 @@ jobs:
             exit 1
           fi
 
-      - name: Placeholder
-        run: echo "尚无构建步骤，功能模块落地后在此替换为真实的 lint / test / build 流程。"
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Smoke check
+        run: |
+          set -euo pipefail
+          LAOJIAOGO_API_PORT=3101 node apps/api/src/main.ts > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:3101/api/health && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3101/api/health | grep -q '"ok":true'
+          curl -fsS -X POST -H 'content-type: application/json' \
+            -d '{"source":"manual","type":"demo.ping","subject":"ci-1"}' \
+            http://127.0.0.1:3101/api/events | grep -q '"run.dispatched"'
+
+      - name: Server logs
+        if: failure()
+        run: cat "$RUNNER_TEMP/api.log" 2>/dev/null || true
+
+  docker:
+    name: Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bring up dependencies
+        run: docker compose up -d
+      - name: Wait for health
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 60); do
+            docker compose ps --format json | grep -q '"Health":"healthy"' || true
+            if docker compose exec -T db pg_isready -U laojiaogo -d laojiaogo >/dev/null 2>&1; then
+              echo "db ready"; break
+            fi
+            sleep 2
+          done
+          docker compose exec -T redis redis-cli ping | grep -qx PONG
+      - name: Logs
+        if: failure()
+        run: docker compose logs --tail 60
+      - name: Stop
+        if: always()
+        run: docker compose down -v

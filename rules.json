@@ -1,0 +1,16 @@
+{
+  "agents": {
+    "codex": { "program": "codex exec {prompt}" }
+  },
+  "rules": [
+    {
+      "name": "示例：手动触发",
+      "when": { "source": "manual", "types": ["demo.ping"] },
+      "to": "codex",
+      "cwd": ".",
+      "prompt": "这是一次试跑，回一句话说明你收到了这条事件。",
+      "parallel": 1,
+      "resume": false
+    }
+  ]
+}

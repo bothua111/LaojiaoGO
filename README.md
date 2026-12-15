@@ -45,30 +45,66 @@
 
 ```
 LaojiaoGO/
-├── .github/workflows/     # CI
-├── docs/                  # 设计文档与调研报告
-├── 参考项目/               # 本地参考的上游仓库（不纳入版本管理）
-└── README.md
+├── .github/workflows/     # CI：类型检查、测试、冒烟、Docker Compose
+├── packages/
+│   ├── contracts/         # 共享契约：事件、规则（zod 校验）
+│   ├── kernel/            # 调度内核：纯函数决策 + 视图重放，零运行时依赖
+│   └── store/             # 事实日志：node:sqlite 只追加，视图从中重建
+├── apps/
+│   ├── api/               # 入站 API：收事件、报状态
+│   └── worker/            # 执行器：领活、跑 Agent、写回执
+├── tests/                 # 契约与内核行为测试
+├── docker-compose.yml     # 只跑有状态依赖（postgres + redis）
+├── rules.json             # 规则：交给谁、在哪个目录、什么权限
+└── 参考项目/               # 本地参考的上游仓库（不纳入版本管理）
 ```
 
 `参考项目/` 存放只读的对照实现（各自带独立 `.git`），用于借鉴而非直接搬运，**不进入本仓历史**。
 
+### 设计约定
+
+- **内核是纯函数**：`decide(view, input, rules, now)` 只产生事实，不读时钟、不取随机数、不读环境。
+- **事实日志是唯一权威**：视图随时可从日志重放重建，不写数据迁移。
+- **指令数据分离**：外部事件只能带资料；派给谁、在哪跑、什么权限只由本机 `rules.json` 决定，事件里带 `cwd`/`agent`/`access` 一律拒收。
+- **应用进程不进容器**：api / worker 用 systemd user service 托管；Docker 只跑 postgres 与 redis。
+
 ## 路线图
 
-- [x] 仓库初始化：MIT 协议、目录约定、贡献指南、CI 占位
+- [x] 仓库初始化：MIT 协议、目录约定、贡献指南、CI
+- [x] 骨架：契约 / 内核 / 事实日志 / api / worker / 依赖容器
 - [ ] 热点引擎：信源采集、精选评分、事件聚簇、成稿与发布
-- [ ] Agent 中台：调度内核、插件体系、审批卡片
+- [ ] Agent 中台：插件体系、审批卡片、多轮会话续接
 - [ ] 远程端：移动端 / 微信小程序遥控入口
-- [ ] 一键部署：Docker Compose 拉起全套服务
+- [ ] 一键部署：systemd 单元 + compose
 
 ## 本地开发
 
 ```bash
 git clone https://github.com/bothua111/LaojiaoGO.git
 cd LaojiaoGO
+npm install
+
+# 起依赖（postgres:5433 + redis:6379）
+docker compose up -d
+
+# 两个进程
+npm run dev:api      # http://127.0.0.1:3001
+npm run dev:worker
 ```
 
-依赖安装与启动命令会随首个功能模块落地一并补充到本节。
+验证：
+
+```bash
+npm run typecheck
+npm test
+
+# 收一条事件，看是否派活
+curl -X POST http://127.0.0.1:3001/api/events \
+  -H 'content-type: application/json' \
+  -d '{"source":"manual","type":"demo.ping","subject":"test-1"}'
+curl http://127.0.0.1:3001/api/state
+```
+
 
 ## 参与贡献
 

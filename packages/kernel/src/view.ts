@@ -1,0 +1,61 @@
+/**
+ * 内核状态：视图（View）与事实（Fact）。
+ *
+ * 设计约束（照 agent-autoloop 的「事件溯源」）：
+ * - 视图随时可以从事实日志重建，所以视图里的东西都是「算出来的」。
+ * - 事实只追加，不改不删。
+ * - 内核不读时钟、不取随机数、不读环境变量。时间由外壳传入。
+ */
+import type { RawEvent } from "@laojiaogo/contracts/event.ts";
+
+/** 一条落盘的事实。`seq` 单调递增，是唯一权威的次序。 */
+export type Fact =
+  | { kind: "event.accepted"; seq: number; at: number; event: RawEvent }
+  | {
+      kind: "run.dispatched";
+      seq: number;
+      at: number;
+      run: number;
+      rule: string;
+      to: string;
+      cwd: string;
+      /** 跳数：Agent 交回的事件再派出去时累加，超过上限停止派发。 */
+      hops: number;
+    }
+  | { kind: "run.finished"; seq: number; at: number; run: number; ok: boolean; note: string };
+
+export type FactKind = Fact["kind"];
+
+/** 已派发、尚未结束的一轮。 */
+export type ActiveRun = {
+  run: number;
+  rule: string;
+  to: string;
+  cwd: string;
+  hops: number;
+  startedAt: number;
+};
+
+/** 内核视图：全部是事实算出来的只读快照。 */
+export type View = {
+  /** 最后一条事实的 seq，用来判断视图是否落后于日志。 */
+  seq: number;
+  /** 每条规则当前正在跑几轮。 */
+  running: Record<string, number>;
+  /** 正在跑的轮次详情。 */
+  active: Record<number, ActiveRun>;
+  /** 下一轮编号。 */
+  nextRun: number;
+  /** 已经处理过的事件指纹，用于去重。 */
+  seen: Set<string>;
+};
+
+/** 空视图。从零重建日志时从这里开始。 */
+export function emptyView(): View {
+  return { seq: 0, running: {}, active: {}, nextRun: 1, seen: new Set() };
+}
+
+/** 事件指纹：同一来源、类型、对象视为同一件事。 */
+export function eventKey(event: RawEvent): string {
+  return `${event.source}|${event.type}|${event.subject}`;
+}

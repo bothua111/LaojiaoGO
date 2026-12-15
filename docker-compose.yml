@@ -1,0 +1,39 @@
+# 只跑有状态依赖：数据库与缓存。
+# 应用进程（api / worker）用 systemd user service 托管，不进容器——
+# 它们要求「永远在线」，且 Node 24 直接跑 TypeScript 没有构建步骤。
+name: laojiaogo
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: laojiaogo
+      POSTGRES_PASSWORD: laojiaogo
+      POSTGRES_DB: laojiaogo
+    ports:
+      - "5433:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U laojiaogo -d laojiaogo"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  db: {}
+  redis: {}

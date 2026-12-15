@@ -1,0 +1,24 @@
+{
+  "name": "laojiaogo",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w @laojiaogo/api",
+    "dev:worker": "npm run dev -w @laojiaogo/worker",
+    "start:api": "npm run start -w @laojiaogo/api",
+    "start:worker": "npm run start -w @laojiaogo/worker",
+    "test": "node --test tests/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}
