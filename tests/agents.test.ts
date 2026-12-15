@@ -1,0 +1,110 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { adapterNamed, expandArgs, resolveAgent } from "@laojiaogo/kernel/agents.ts";
+import { toLinuxPath, toWindowsPath } from "@laojiaogo/kernel/windows-bridge.ts";
+
+/**
+ * Agent 适配器与 Windows 桥接。
+ *
+ * 这里的断言对应实测结果（2026-12-15）：
+ * - 四个工具都要有内置适配（workbuddy / opencode / qoder / trae）
+ * - 每个适配器的新会话与续接模板都要带 {prompt}
+ * - Windows 路径互转要能来回
+ */
+
+const WANTED = ["workbuddy", "opencode", "qoder", "trae"];
+
+/** 取适配器；没有就是配置错了，直接抛。 */
+function mustAdapter(name: string) {
+  const adapter = adapterNamed(name);
+  assert.ok(adapter, `缺适配器 ${name}`);
+  return adapter;
+}
+
+// 四个工具都要在表里，并且都能解析出可执行文件与参数。
+test("四个工具都有内置适配", () => {
+  for (const name of WANTED) {
+    const adapter = mustAdapter(name);
+    assert.ok(adapter.program.length > 0, `${name} 没有可执行文件`);
+    assert.ok(adapter.args.some((a) => a === "{prompt}"), `${name} 参数模板里没有 {prompt}`);
+    assert.ok(adapter.readSession, `${name} 没有读会话编号的正则`);
+  }
+});
+
+// 每个适配器都要能续接。
+test("每个适配器都有续接模板", () => {
+  for (const name of WANTED) {
+    const adapter = mustAdapter(name);
+    assert.ok(adapter.resumeArgs, `${name} 没有续接模板`);
+    assert.ok(adapter.resumeArgs.some((a) => a === "{resume}"), `${name} 续接模板里没有 {resume}`);
+    assert.ok(adapter.resumeArgs.some((a) => a === "{prompt}"), `${name} 续接模板里没有 {prompt}`);
+  }
+});
+
+// Windows 侧的适配器要带候选路径，Linux 侧的不带。
+test("Windows 侧适配器带候选路径", () => {
+  for (const name of ["workbuddy", "qoder", "trae"]) {
+    const adapter = mustAdapter(name);
+    assert.equal(adapter.type, "windows", `${name} 类型不对`);
+    assert.ok(adapter.windowsPaths && adapter.windowsPaths.length > 0, `${name} 没有候选路径`);
+  }
+  const opencode = mustAdapter("opencode");
+  assert.equal(opencode.type, "native", "opencode 应该是 native");
+  assert.equal(opencode.windowsPaths, undefined, "opencode 不该有 Windows 候选路径");
+});
+
+// Electron 应用的脚本路径要在可执行文件旁边，并且给 Windows 形式。
+test("CodeBuddy 的 cli.js 路径是 Windows 形式", () => {
+  const resolved = resolveAgent("workbuddy", {});
+  assert.equal(resolved.type, "windows");
+  // 第一个参数必须是 cli.js 的 Windows 路径（electron 不认 /mnt/...）。
+  assert.ok(resolved.args[0].endsWith("cli.js"), `第一参数不是 cli.js：${resolved.args[0]}`);
+  assert.ok(resolved.args[0].includes(":"), `cli.js 路径不是 Windows 形式：${resolved.args[0]}`);
+  assert.ok(resolved.args.includes("{prompt}"), "参数里没有 {prompt}");
+});
+
+// 续接模板也要带上 cli.js。
+test("续接模板也带 cli.js", () => {
+  const resolved = resolveAgent("workbuddy", {});
+  assert.ok(resolved.resumeArgs, "没有续接模板");
+  assert.ok(resolved.resumeArgs[0].endsWith("cli.js"));
+  assert.ok(resolved.resumeArgs.includes("{resume}"), "续接模板里没有 {resume}");
+});
+
+// 占位符展开：提示词原样进去，空的续接参数要整个去掉。
+test("占位符展开", () => {
+  const args = expandArgs(["exec", "{prompt}", "--json"], "只回答：你好", null, "");
+  assert.deepEqual(args, ["exec", "只回答：你好", "--json"]);
+
+  const resumed = expandArgs(["exec", "{prompt}", "--json", "--resume", "{resume}"], "接着干", "s1", "");
+  assert.deepEqual(resumed, ["exec", "接着干", "--json", "--resume", "s1"]);
+});
+
+// 没有续接会话时，{resume} 那个位置要消失，不能留空字符串。
+test("没有续接会话时不留下空参数", () => {
+  const args = expandArgs(["run", "{prompt}", "-s", "{resume}"], "干活", null);
+  assert.deepEqual(args, ["run", "干活", "-s"]);
+});
+
+// 自定义 program 的回落：没写 type 就按后缀猜。
+test("自定义 program 按后缀猜类型", () => {
+  const exe = resolveAgent("myagent", { program: "C:\\x\\foo.exe" });
+  assert.equal(exe.type, "windows");
+  assert.equal(exe.args.length, 0);
+
+  const nateve = resolveAgent("myagent", { program: "my-cli" });
+  assert.equal(nateve.type, "native");
+});
+
+// 路径互转。
+test("Linux 与 Windows 路径互转", () => {
+  assert.equal(toWindowsPath("/mnt/d/BotDir/LaojiaoGO"), "D:\\BotDir\\LaojiaoGO");
+  assert.equal(toLinuxPath("D:\\BotDir\\LaojiaoGO"), "/mnt/d/BotDir/LaojiaoGO");
+  assert.equal(toWindowsPath("/mnt/e/x"), "E:\\x");
+  // 非 /mnt 的路径原样返回。
+  assert.equal(toWindowsPath("/home/ubuntu/x"), "/home/ubuntu/x");
+  assert.equal(toLinuxPath("/home/ubuntu/x"), "/home/ubuntu/x");
+  // 来回走一遍还是一样的。
+  const w = toWindowsPath("/mnt/c/Users/siuphua");
+  assert.equal(toLinuxPath(w), "/mnt/c/Users/siuphua");
+});

@@ -1,0 +1,204 @@
+/**
+ * 内置 Agent 适配器：几个常用命令行 Agent 的调用方式。
+ *
+ * 写在这里而不是让用户自己拼命令行，是因为每个工具的 headless 参数、
+ * 会话续接方式、输出格式都不一样，写错了很难排查。
+ *
+ * 每条适配都是实测过的（2026-12-15），参数照抄下面注释里的原文。
+ */
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { Agent } from "@laojiaogo/contracts/rule.ts";
+import { toLinuxPath, toWindowsPath } from "./windows-bridge.ts";
+
+/** 一个内置适配器。 */
+export type AgentAdapter = {
+  /** 适配器名，规则里写这个名就能用。 */
+  name: string;
+  /** 跑在哪一侧。 */
+  type: "native" | "windows";
+  /** 可执行文件。Windows 侧是 Linux 形式（`/mnt/...`），native 侧是命令名。 */
+  program: string;
+  /**
+   * 可执行文件旁边的脚本（相对 `program` 所在目录）。
+   * Electron 应用靠这个跑 CLI，传给程序时是 Windows 形式。
+   */
+  script?: string;
+  /** 新会话的参数模板。 */
+  args: string[];
+  /** 续接会话的参数模板。 */
+  resumeArgs?: string[];
+  /** 从输出里读出会话编号的正则；第一个捕获组是编号。 */
+  readSession?: string;
+  /** 额外环境变量（electron 需要 ELECTRON_RUN_AS_NODE）。 */
+  env?: Record<string, string>;
+  /** Windows 侧可执行文件的候选位置（Windows 形式），按顺序找第一个存在的。 */
+  windowsPaths?: string[];
+};
+
+/**
+ * 内置适配器表。
+ *
+ * 注意：传给 Windows 程序的路径型参数必须写 Windows 形式——
+ * electron 收到 `/mnt/e/...` 会拼成 `D:\mnt\e\...`。
+ */
+export const ADAPTERS: AgentAdapter[] = [
+  {
+    // 实测：`buddycn --cli --print "提示词" --output-format json`
+    // 输出：{"type":"result","subtype":"success","is_error":false,
+    //        "result":"...","session_id":"...","agent_mode":"craft"}
+    // 续接：`--resume <session-id>`
+    name: "workbuddy",
+    type: "windows",
+    program: "/mnt/e/Users/siuphua/AppData/Local/Programs/CodeBuddy CN/CodeBuddy CN.exe",
+    windowsPaths: [
+      "E:\\Users\\siuphua\\AppData\\Local\\Programs\\CodeBuddy CN\\CodeBuddy CN.exe",
+      "C:\\Users\\siuphua\\AppData\\Local\\Programs\\CodeBuddy CN\\CodeBuddy CN.exe",
+    ],
+    // buddycn.cmd 就是跑 electron + 这个 cli.js
+    script: "resources\\app\\out\\cli.js",
+    args: ["--cli", "--print", "{prompt}", "--output-format", "json"],
+    resumeArgs: ["--cli", "--print", "{prompt}", "--output-format", "json", "--resume", "{resume}"],
+    readSession: '"session_id"\\s*:\\s*"([^"]+)"',
+    // 不设这个变量 electron 会开窗口，然后什么都不输出就退出。
+    env: { ELECTRON_RUN_AS_NODE: "1" },
+  },
+  {
+    name: "codebuddy",
+    type: "windows",
+    program: "/mnt/e/Users/siuphua/AppData/Local/Programs/CodeBuddy CN/CodeBuddy CN.exe",
+    windowsPaths: [
+      "E:\\Users\\siuphua\\AppData\\Local\\Programs\\CodeBuddy CN\\CodeBuddy CN.exe",
+      "C:\\Users\\siuphua\\AppData\\Local\\Programs\\CodeBuddy CN\\CodeBuddy CN.exe",
+    ],
+    script: "resources\\app\\out\\cli.js",
+    args: ["--cli", "--print", "{prompt}", "--output-format", "json"],
+    resumeArgs: ["--cli", "--print", "{prompt}", "--output-format", "json", "--resume", "{resume}"],
+    readSession: '"session_id"\\s*:\\s*"([^"]+)"',
+    env: { ELECTRON_RUN_AS_NODE: "1" },
+  },
+  {
+    // 实测：`opencode run "提示词" --format json`
+    // 输出是 JSONL，每行一个事件，sessionID 字段是驼峰。
+    // 续接用 `-s <id>`。
+    name: "opencode",
+    type: "native",
+    program: "opencode",
+    args: ["run", "{prompt}", "--format", "json"],
+    resumeArgs: ["run", "{prompt}", "--format", "json", "-s", "{resume}"],
+    readSession: '"sessionID"\\s*:\\s*"([^"]+)"',
+  },
+  {
+    // 实测：`qoderclicn -p "提示词"`，`-r/--resume [id]`，`-o/--output-format`
+    name: "qoder",
+    type: "windows",
+    program: "/mnt/c/Users/siuphua/.qoder-cn/bin/qoderclicn/qoderclicn.exe",
+    windowsPaths: [
+      "C:\\Users\\siuphua\\.qoder-cn\\bin\\qoderclicn\\qoderclicn.exe",
+      "C:\\Users\\siuphua\\.qoder\\bin\\qoderclicn.exe",
+    ],
+    args: ["-p", "{prompt}"],
+    resumeArgs: ["-p", "{prompt}", "-r", "{resume}"],
+    readSession: '"(?:session_id|sessionId|sessionID)"\\s*:\\s*"([^"]+)"',
+  },
+  {
+    // 实测：`traecli exec "提示词" --json`，续接 `traecli exec resume <id> "提示词"`
+    // 注意：TRAE CLI 2.0 的 `-p` 短参被 `--profile` 占用，别用。
+    name: "trae",
+    type: "windows",
+    program: "/mnt/c/Users/siuphua/AppData/Local/Programs/TraeCLI/bin/traex.exe",
+    windowsPaths: [
+      "C:\\Users\\siuphua\\AppData\\Local\\Programs\\TraeCLI\\bin\\traex.exe",
+      "C:\\Users\\siuphua\\AppData\\Local\\Programs\\TRAE CN\\bin\\traecli.exe",
+    ],
+    args: ["exec", "{prompt}", "--json", "--skip-git-repo-check"],
+    resumeArgs: ["exec", "resume", "{resume}", "{prompt}", "--json", "--skip-git-repo-check"],
+    readSession: '"(?:session_id|sessionId|sessionID)"\\s*:\\s*"([^"]+)"',
+  },
+];
+
+/** 按名字找适配器。 */
+export function adapterNamed(name: string): AgentAdapter | undefined {
+  return ADAPTERS.find((a) => a.name === name);
+}
+
+/**
+ * 找一个 Windows 可执行文件的实际位置。
+ *
+ * 候选全都不在就返回原来的默认值——报错留给运行期，
+ * 这里不替用户做「装没装」的判断。
+ */
+export function resolveProgram(adapter: AgentAdapter): string {
+  if (!adapter.windowsPaths) return adapter.program;
+  for (const candidate of adapter.windowsPaths) {
+    const linux = toLinuxPath(candidate);
+    if (existsSync(linux)) return linux;
+  }
+  return adapter.program;
+}
+
+/**
+ * 把规则里的 agent 配置展开成可执行的信息。
+ *
+ * 规则里可以直接写适配器名当 program（`"program": "workbuddy"`），
+ * 也可以写完整命令行。前者更不容易写错。
+ */
+export function resolveAgent(
+  name: string,
+  agent: Agent,
+): {
+  type: "native" | "windows";
+  program: string;
+  args: string[];
+  resumeArgs?: string[];
+  readSession?: string;
+  env?: Record<string, string>;
+} {
+  const named = adapterNamed(name) ?? adapterNamed(agent.program ?? "");
+  if (named) {
+    const program = resolveProgram(named);
+    // Electron 应用的脚本路径：在可执行文件旁边，转成 Windows 形式（electron 不认 /mnt/...）。
+    const script = named.script
+      ? toWindowsPath(join(dirname(program), named.script.replace(/\\/g, "/")))
+      : null;
+    return {
+      type: named.type,
+      program,
+      args: script ? [script, ...named.args] : named.args,
+      resumeArgs: named.resumeArgs
+        ? script
+          ? [script, ...named.resumeArgs]
+          : named.resumeArgs
+        : undefined,
+      readSession: named.readSession,
+      env: named.env,
+    };
+  }
+  const program = agent.program ?? "";
+  // 没写 type 就按 program 猜：Windows 的可执行文件后缀。
+  const type = agent.type ?? (/\.(cmd|exe|bat)$/i.test(program) ? "windows" : "native");
+  // 自定义 program 只有一个字符串：整条当可执行文件，参数由调用方给。
+  return { type, program, args: [], readSession: agent.readSession };
+}
+
+/**
+ * 展开参数模板。
+ *
+ * `{prompt}` 换成提示词，`{resume}` 换成要接着的会话（没有就整个去掉，
+ * 免得命令行里出现空的 `""`），`{answers}` 换成回答。
+ */
+export function expandArgs(
+  template: string[],
+  prompt: string,
+  resume?: string | null,
+  answers?: string,
+): string[] {
+  return template
+    .map((part) => {
+      if (part === "{prompt}") return prompt;
+      if (part === "{resume}") return resume ?? "";
+      if (part === "{answers}") return answers ?? "";
+      return part;
+    })
+    .filter((part) => part !== "");
+}

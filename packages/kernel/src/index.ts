@@ -5,3 +5,5 @@ export * from "./card-page.ts";
 export * from "./card-view.ts";
 export * from "./credentials.ts";
 export * from "./channel.ts";
+export * from "./agents.ts";
+export * from "./windows-bridge.ts";

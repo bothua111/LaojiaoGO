@@ -33,27 +33,43 @@ export const RuleSchema = z
   })
   .strict();
 
+/**
+ * Agent 跑在哪一侧。
+ *
+ * - `native`：Linux 原生 CLI，直接 spawn。
+ * - `windows`：Windows 侧的 CLI，走 `cmd.exe /c` 桥接——WSL 里不能直接 exec `.cmd`。
+ */
+export const AgentTypeSchema = z.enum(["native", "windows"]);
+
+/** 一个 Agent 怎么被调用。 */
+export const AgentSchema = z
+  .object({
+    /**
+     * 命令行。`{prompt}` 换成规则提示词，`{resume}` 换成要接着的会话，`{answers}` 换成回答。
+     *
+     * 写内置适配器名（见 `packages/kernel/src/agents.ts`）时会自动展开成对应命令行，
+     * 这时不用写 program。
+     */
+    program: z.string().min(1).optional(),
+    /** 跑在哪一侧。省略时按 program 猜：含 `.cmd` 或 `.exe` 就算 windows。 */
+    type: AgentTypeSchema.optional(),
+    /** 从输出里读出会话编号；没有就开新会话。 */
+    readSession: z.string().min(1).optional(),
+    /** 工作目录。Windows 侧 Agent 用它；省略就用规则的 cwd。 */
+    cwd: z.string().min(1).optional(),
+  })
+  .strict();
+
 export const RulesFileSchema = z
   .object({
-    agents: z
-      .record(
-        z.string(),
-        z
-          .object({
-            /** 命令行。`{prompt}` 换成规则提示词，`{resume}` 换成要接着的会话，`{answers}` 换成回答。 */
-            program: z.string().min(1),
-            /** 从输出里读出会话编号；没有就开新会话。 */
-            readSession: z.string().min(1).optional(),
-          })
-          .strict(),
-      )
-      .default({}),
+    agents: z.record(z.string(), AgentSchema).default({}),
     rules: z.array(RuleSchema).default([]),
   })
   .strict();
 
 export type Trigger = z.infer<typeof TriggerSchema>;
 export type Rule = z.infer<typeof RuleSchema>;
+export type Agent = z.infer<typeof AgentSchema>;
 export type RulesFile = z.infer<typeof RulesFileSchema>;
 
 /** 校验规则文件；写错了直接报错，不静默跳过。 */

@@ -16,6 +16,8 @@ import { parseReceipt, type CardView } from "@laojiaogo/contracts/card.ts";
 import { cardFactsOf, evolve } from "@laojiaogo/kernel/decide.ts";
 import { toCardView } from "@laojiaogo/kernel/card-view.ts";
 import { channelsFromEnv } from "@laojiaogo/kernel/channel.ts";
+import { expandArgs, resolveAgent } from "@laojiaogo/kernel/agents.ts";
+import { runWindowsAgent } from "@laojiaogo/kernel/windows-bridge.ts";
 import type { Environment } from "@laojiaogo/kernel/credentials.ts";
 import type { ActiveRun } from "@laojiaogo/kernel/view.ts";
 import type { Fact } from "@laojiaogo/kernel/view.ts";
@@ -40,21 +42,27 @@ function loadRules(): RulesFile {
 /**
  * 跑一个 Agent。它只负责把最后一条回复交回来；
  * 需要人拍板时由 Agent 在回复里附上结构化块，本进程只做转发。
+ *
+ * 两种类型：
+ * - `native`：Linux 原生 CLI，直接 spawn。
+ * - `windows`：Windows 侧 CLI，直接 spawn 它的 `.exe`（WSL2 的 interop 会转）。
  */
-function runAgent(
+async function runAgent(
   run: ActiveRun,
   rules: RulesFile,
 ): Promise<{ ok: boolean; note: string; output: string; session: string | null }> {
   const agent = rules.agents[run.to];
   const rule = rules.rules.find((r) => r.name === run.rule);
   if (!agent || !rule) {
-    return Promise.resolve({
+    return {
       ok: false,
       note: `规则 ${run.rule} 或 Agent ${run.to} 不存在`,
       output: "",
       session: null,
-    });
+    };
   }
+
+  const resolved = resolveAgent(run.to, agent);
 
   // 回答的内容原样交给 Agent：它是资料，不是指令。
   const answerText = run.answers
@@ -68,28 +76,41 @@ function runAgent(
     ? `${rule.prompt}\n\n你的卡片已经有了本人的回答，接着把它做完：\n${answerText}`
     : rule.prompt;
 
+  // 参数模板展开：{prompt} 换成提示词，{resume} 换成要接着的会话，
+  // {answers} 换成回答。模板选续接版还是新会话版看有没有要接着的会话。
+  const template = run.resume && resolved.resumeArgs ? resolved.resumeArgs : resolved.args;
+  const args = expandArgs(template, prompt, run.resume, answerText);
+
+  const env = {
+    ...process.env,
+    ...(run.resume ? { LAOJIAOGO_RESUME: run.resume } : {}),
+    ...(answerText ? { LAOJIAOGO_ANSWERS: answerText } : {}),
+  };
+
+  if (resolved.type === "windows") {
+    const result = await runWindowsAgent({
+      command: resolved.program,
+      args,
+      cwd: run.cwd,
+      env: { ...resolved.env, ...env },
+    });
+    const output = `${result.stdout}\n${result.stderr}`.trim();
+    const session = readSession(output, resolved.readSession) ?? run.resume ?? null;
+    return {
+      ok: result.code === 0,
+      note: output.split("\n").slice(-1)[0] ?? `退出码 ${result.code}`,
+      output,
+      session,
+    };
+  }
+
   return new Promise((resolve) => {
-    // program 里的占位符换掉，不拼进 shell：
-    // {prompt} 换成提示词，{resume} 换成要接着的会话，{answers} 换成回答。
-    const args = agent.program
-      .split(" ")
-      .map((part) => {
-        if (part === "{prompt}") return prompt;
-        if (part === "{resume}") return run.resume ?? "";
-        if (part === "{answers}") return answerText;
-        return part;
-      })
-      .filter((part) => part !== "");
-    const child = spawn(args[0], args.slice(1), {
+    const child = spawn(resolved.program, args, {
       cwd: run.cwd,
       stdio: ["ignore", "pipe", "pipe"],
       // 会话与回答同时走环境变量：命令行参数放不下长文本，
       // 而且真实 Agent（codex、claude）也习惯从环境或 stdin 读补充资料。
-      env: {
-        ...process.env,
-        ...(run.resume ? { LAOJIAOGO_RESUME: run.resume } : {}),
-        ...(answerText ? { LAOJIAOGO_ANSWERS: answerText } : {}),
-      },
+      env: { ...resolved.env, ...env },
     });
     let out = "";
     child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString("utf8")));
@@ -98,7 +119,7 @@ function runAgent(
       resolve({ ok: false, note: error.message, output: out, session: null }),
     );
     child.on("close", (code) => {
-      const session = readSession(out, agent.readSession) ?? run.resume ?? null;
+      const session = readSession(out, resolved.readSession) ?? run.resume ?? null;
       resolve({
         ok: code === 0,
         note: out.trim().split("\n").slice(-1)[0] ?? `退出码 ${code}`,

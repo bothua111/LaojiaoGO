@@ -1,15 +1,15 @@
 {
   "agents": {
-    "codex": {
-      "program": "codex exec {prompt}",
-      "readSession": "session_id:\\s*(\\S+)"
-    }
+    "workbuddy": { "program": "workbuddy" },
+    "opencode": { "program": "opencode" },
+    "qoder": { "program": "qoder" },
+    "trae": { "program": "trae" }
   },
   "rules": [
     {
       "name": "示例：手动触发",
       "when": { "source": "manual", "types": ["demo.ping"] },
-      "to": "codex",
+      "to": "workbuddy",
       "cwd": ".",
       "prompt": "这是一次试跑，回一句话说明你收到了这条事件。需要我拍板时，在最后一条回复里附一个 agent-autoloop 代码块。",
       "parallel": 1,
