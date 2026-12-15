@@ -168,9 +168,13 @@ export function evolve(view: View, fact: Fact): View {
     case "card.decided": {
       const card = view.cards[fact.card];
       if (!card) return { ...view, seq: fact.seq };
+      // 卡片答了就算这一轮结束，同 key 的 key 释放：关掉之后再问是新的一次。
+      const openCardKeys = new Set(view.openCardKeys);
+      if (card.key) openCardKeys.delete(card.key);
       return {
         ...view,
         seq: fact.seq,
+        openCardKeys,
         cards: {
           ...view.cards,
           [fact.card]: {
@@ -187,9 +191,12 @@ export function evolve(view: View, fact: Fact): View {
     case "card.closed": {
       const card = view.cards[fact.card];
       if (!card) return { ...view, seq: fact.seq };
+      const openCardKeys = new Set(view.openCardKeys);
+      if (card.key) openCardKeys.delete(card.key);
       return {
         ...view,
         seq: fact.seq,
+        openCardKeys,
         cards: {
           ...view.cards,
           [fact.card]: { ...card, state: "closed", result: fact.reason, closedAt: fact.at },

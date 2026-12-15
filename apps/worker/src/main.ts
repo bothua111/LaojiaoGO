@@ -168,8 +168,12 @@ async function tick(): Promise<void> {
           if (card) await deliver(toCardView(card, env));
         }
       }
-      if (receipt.ask.length > 0) {
-        console.log(`[worker] 开出 ${receipt.ask.length} 张待答卡片`);
+      // 实际开出的可能比回执里写的少：同一个 key 的卡片还开着就不重复开。
+      const opened = cardFacts.filter((f) => f.kind === "card.opened").length;
+      if (opened > 0) {
+        console.log(`[worker] 开出 ${opened} 张待答卡片`);
+      } else if (receipt.ask.length > 0) {
+        console.log(`[worker] 同 key 的卡片还开着，没有重复开`);
       }
     }
 

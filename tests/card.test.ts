@@ -79,6 +79,16 @@ test("同 key 的卡片不重复开", () => {
   assert.equal(second.length, 0);
 });
 
+// 卡片答了以后，同 key 可以再问一次（关掉之后再问是新的一次）。
+test("卡片答了以后同 key 可以再问", () => {
+  const opened = cardFactsOf(emptyView(), 1, "规则", receipt, 1000);
+  let view = replay(opened);
+  const answered = decideCardAnswer(view, 1, { choice: 0 }, 2000);
+  view = replay(answered.facts);
+  const again = cardFactsOf(view, 2, "规则", receipt, 3000);
+  assert.equal(again.length, 1, "答完以后同 key 能再开一张");
+});
+
 // 回答卡片：选一个选项。
 test("回答卡片记录选择", () => {
   const view = replay(cardFactsOf(emptyView(), 1, "规则", receipt, 1000));

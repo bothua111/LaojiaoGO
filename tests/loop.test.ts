@@ -70,10 +70,11 @@ test("新的一轮带上回答内容", () => {
   const result = decideCardAnswer(view, 1, { choice: 1, by: "本人" }, 2000, rules);
   const dispatched = result.facts.find((f) => f.kind === "run.dispatched");
   assert.ok(dispatched && dispatched.kind === "run.dispatched");
-  assert.equal(dispatched.answers.length, 1);
-  assert.equal(dispatched.answers[0].card, 1);
-  assert.equal(dispatched.answers[0].choice, "自提");
-  assert.equal(dispatched.answers[0].by, "本人");
+  const answers = dispatched.answers ?? [];
+  assert.equal(answers.length, 1);
+  assert.equal(answers[0].card, 1);
+  assert.equal(answers[0].choice, "自提");
+  assert.equal(answers[0].by, "本人");
 });
 
 // 回答生成的事件类型是 card.answered。
