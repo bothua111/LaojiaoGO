@@ -82,6 +82,14 @@ export class FactLog {
     return rows.map((row) => JSON.parse(row.body) as Fact);
   }
 
+  /** 只读出 seq 大于 after 的事实，用于增量推进视图。 */
+  since(after: number): Fact[] {
+    const rows = this.#db
+      .prepare("SELECT body FROM facts WHERE seq > ? ORDER BY seq")
+      .all(after) as { body: string }[];
+    return rows.map((row) => JSON.parse(row.body) as Fact);
+  }
+
   /** 重放日志得到当前视图。 */
   view(): View {
     return replay(this.all());

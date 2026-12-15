@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { parseRulesFile, type RulesFile } from "@laojiaogo/contracts/rule.ts";
+import { evolve } from "@laojiaogo/kernel/decide.ts";
 import type { ActiveRun } from "@laojiaogo/kernel/view.ts";
 import { FactLog } from "@laojiaogo/store/factlog.ts";
 
@@ -53,25 +54,32 @@ function runAgent(run: ActiveRun, rules: RulesFile): Promise<{ ok: boolean; note
 const log = new FactLog(join(DATA_DIR, "facts.db"));
 const handled = new Set<number>();
 
+/**
+ * 本地视图：启动时全量重放一次，之后每轮只应用新事实。
+ * 不每轮全量重放——历史长了那是 O(n²)。
+ */
+let view = log.view();
+
 async function tick(): Promise<void> {
-  const view = log.view();
   const rules = loadRules();
   for (const run of Object.values(view.active)) {
     if (handled.has(run.run)) continue;
     handled.add(run.run);
     console.log(`[worker] run ${run.run} rule=${run.rule} to=${run.to} cwd=${run.cwd}`);
     const result = await runAgent(run, rules);
-    log.append([
-      {
-        kind: "run.finished",
-        seq: log.view().seq + 1,
-        at: Date.now(),
-        run: run.run,
-        ok: result.ok,
-        note: result.note,
-      },
-    ]);
+    const fact = {
+      kind: "run.finished" as const,
+      seq: view.seq + 1,
+      at: Date.now(),
+      run: run.run,
+      ok: result.ok,
+      note: result.note,
+    };
+    log.append([fact]);
+    view = evolve(view, fact);
   }
+  // 应用其它进程（api）写进来的新事实。
+  for (const fact of log.since(view.seq)) view = evolve(view, fact);
 }
 
 console.log(`[worker] polling every ${POLL_INTERVAL}ms, data dir: ${DATA_DIR}`);
