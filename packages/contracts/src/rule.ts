@@ -55,6 +55,13 @@ export const AgentSchema = z
     type: AgentTypeSchema.optional(),
     /** 从输出里读出会话编号；没有就开新会话。 */
     readSession: z.string().min(1).optional(),
+    /**
+     * 从输出里取回复正文的方式：一个正则，第一个捕获组就是正文。
+     *
+     * 不配就把原始输出当正文。多数 CLI 会把正文包在 JSON 里，
+     * 直接找原始输出会被转义过的引号绊住（回执就丢了）。
+     */
+    readText: z.string().min(1).optional(),
     /** 工作目录。Windows 侧 Agent 用它；省略就用规则的 cwd。 */
     cwd: z.string().min(1).optional(),
     /**

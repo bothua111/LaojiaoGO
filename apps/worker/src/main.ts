@@ -13,9 +13,12 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { parseRulesFile, type RulesFile } from "@laojiaogo/contracts/rule.ts";
 import { parseReceipt, type CardView } from "@laojiaogo/contracts/card.ts";
-import { cardFactsOf, evolve } from "@laojiaogo/kernel/decide.ts";
+import { cardFactsOf, decideCardAnswer, deliveryKey, evolve } from "@laojiaogo/kernel/decide.ts";
 import { toCardView } from "@laojiaogo/kernel/card-view.ts";
 import { channelsFromEnv } from "@laojiaogo/kernel/channel.ts";
+import { feishuChannel, type FeishuAnswerLike } from "@laojiaogo/kernel/feishu-channel.ts";
+import type { FeishuCardSource } from "@laojiaogo/kernel/feishu.ts";
+import { deliveryDue } from "@laojiaogo/kernel/delivery.ts";
 import { expandArgs, resolveAgent } from "@laojiaogo/kernel/agents.ts";
 import { runWindowsAgent } from "@laojiaogo/kernel/windows-bridge.ts";
 import { processIdentity, tryClaim, type ProcessIdentity } from "@laojiaogo/kernel/lease.ts";
@@ -183,6 +186,19 @@ const deferred = new Set<number>();
 const channels = channelsFromEnv(process.env);
 
 /**
+ * 飞书通道：只有配了 lark-cli 才建。
+ *
+ * 没配就不建——长连接是常驻的，没用的连接白占着飞书那边唯一监听的名额。
+ */
+const feishu = process.env.LAOJIAOGO_CHANNEL_FEISHU_CLI ? feishuChannel({
+  program: process.env.LAOJIAOGO_CHANNEL_FEISHU_CLI,
+  prefixArgs: process.env.LAOJIAOGO_CHANNEL_FEISHU_CLI_ARGS
+    ? process.env.LAOJIAOGO_CHANNEL_FEISHU_CLI_ARGS.split(" ").filter(Boolean)
+    : undefined,
+  user: process.env.LAOJIAOGO_CHANNEL_FEISHU_USER,
+}) : null;
+
+/**
  * 本地视图：启动时全量重放一次，之后每轮只应用新事实。
  * 不每轮全量重放——历史长了那是 O(n²)。
  */
@@ -190,13 +206,165 @@ let view = log.view();
 
 /** 把卡片送给所有通道。送不出去不影响卡片本身——它还在那儿等你从链接回答。 */
 async function deliver(card: CardView): Promise<void> {
-  if (channels.length === 0) return;
+  if (channels.length === 0 && !feishu) return;
   for (const channel of channels) {
     try {
       await channel.send({ card, link: card.link ?? "" });
       console.log(`[worker] 已送达 ${channel.name}：#${card.id} ${card.title}`);
     } catch (error) {
       console.error(`[worker] ${channel.name} 送不出去：${error instanceof Error ? error.message : error}`);
+    }
+  }
+  if (!feishu) return;
+  const record = view.deliveries[deliveryKey(card.id, feishu.name)];
+  try {
+    // 已经送过就改那条消息：结算后要把卡片改成已处理的样子。
+    const ref = record?.deliveredAt !== null && record?.ref ? record.ref : null;
+    const sent = await feishu.send({ card: feishuCardOf(card.id), ref });
+    const fact: Fact = {
+      kind: "card.delivered",
+      seq: view.seq + 1,
+      at: Date.now(),
+      card: card.id,
+      channel: feishu.name,
+      ref: sent,
+    };
+    view = evolve(view, fact);
+    log.append([fact]);
+    console.log(`[worker] 已送达 ${feishu.name}：#${card.id} ${card.title}`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const fact: Fact = {
+      kind: "card.deliveryFailed",
+      seq: view.seq + 1,
+      at: Date.now(),
+      card: card.id,
+      channel: feishu.name,
+      error: message.slice(0, 300),
+    };
+    view = evolve(view, fact);
+    log.append([fact]);
+    console.error(`[worker] ${feishu.name} 送不出去：${message}`);
+  }
+}
+
+/**
+ * 飞书里有人点了卡片：把这次点击交给内核裁决。
+ *
+ * 只有持有者能回答（`LAOJIAOGO_CHANNEL_FEISHU_USER` 配的人），
+ * 而且回答必须来自我们送出去的那条消息。
+ */
+async function onFeishuAnswer(answer: FeishuAnswerLike): Promise<void> {
+  const rules = loadRules();
+  const card = view.cards[answer.card];
+  if (!card) return;
+  const record = view.deliveries[deliveryKey(answer.card, feishu?.name ?? "feishu")];
+  // 回答必须来自我们送出去的那条消息：别人伪造的点击不算。
+  if (!record?.ref || record.ref !== answer.ref) {
+    console.error(`[worker] 飞书卡片 #${answer.card} 的点击不是我们送出去的那条，不认`);
+    return;
+  }
+  const result = decideCardAnswer(
+    view,
+    answer.card,
+    { choice: answer.choice ?? undefined, text: answer.text ?? undefined, by: answer.by },
+    Date.now(),
+    rules,
+  );
+  if (result.error) {
+    console.error(`[worker] 飞书回答没被收下：${result.error}`);
+    return;
+  }
+  log.append(result.facts);
+  for (const fact of result.facts) view = evolve(view, fact);
+  console.log(`[worker] 收到飞书回答：#${answer.card} by ${answer.by}`);
+  // 卡片状态变了（按钮该去掉、结果该写上），飞书那条消息要跟着改。
+  await refreshFeishu(answer.card);
+}
+
+/**
+ * 把内核里的卡片转成飞书通道要的样子。
+ *
+ * 卡片链接由主密钥派生（`toCardView`），所以要走那一层，不能直接读内核状态。
+ */
+function feishuCardOf(cardId: number): FeishuCardSource {
+  const card = view.cards[cardId];
+  const viewOf = toCardView(card, env);
+  return {
+    id: viewOf.id,
+    kind: viewOf.kind,
+    state: viewOf.state,
+    title: viewOf.title,
+    text: viewOf.text,
+    options: viewOf.options,
+    recommend: viewOf.recommend,
+    choice: viewOf.choice,
+    answer: viewOf.answer,
+    result: viewOf.result,
+    rule: viewOf.rule,
+    link: viewOf.link,
+  };
+}
+
+/**
+ * 卡片状态变了要更新飞书那条消息：按钮没了、结果写上去了。
+ *
+ * 已经送出去过的卡片才需要更新；没送出去的不用管（重试时会送最新的样子）。
+ */
+async function refreshFeishu(cardId: number): Promise<void> {
+  if (!feishu) return;
+  const card = view.cards[cardId];
+  const record = view.deliveries[deliveryKey(cardId, feishu.name)];
+  if (!card || !record?.deliveredAt || !record.ref) return;
+  try {
+    await feishu.send({ card: feishuCardOf(cardId), ref: record.ref });
+  } catch (error) {
+    console.error(
+      `[worker] 飞书卡片 #${cardId} 更新不了：${error instanceof Error ? error.message : error}`,
+    );
+  }
+}
+
+/**
+ * 重试送不出去的通知。
+ *
+ * 节奏照 agent-autoloop：越往后隔得越久，试满一小时放弃。
+ */
+async function retryDeliveries(): Promise<void> {
+  if (!feishu) return;
+  const now = Date.now();
+  for (const record of Object.values(view.deliveries)) {
+    if (record.channel !== feishu.name) continue;
+    if (!deliveryDue(record, now)) continue;
+    const card = view.cards[record.card];
+    if (!card) continue;
+    // 已经送成功的不会再进来（deliveryDue 挡掉了），这里都是没送出去的。
+    try {
+      const sent = await feishu.send({ card: feishuCardOf(card.id), ref: record.ref });
+      const fact: Fact = {
+        kind: "card.delivered",
+        seq: view.seq + 1,
+        at: Date.now(),
+        card: card.id,
+        channel: feishu.name,
+        ref: sent,
+      };
+      view = evolve(view, fact);
+      log.append([fact]);
+      console.log(`[worker] 补送成功：#${card.id} ${card.title}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const fact: Fact = {
+        kind: "card.deliveryFailed",
+        seq: view.seq + 1,
+        at: Date.now(),
+        card: card.id,
+        channel: feishu.name,
+        error: message.slice(0, 300),
+      };
+      view = evolve(view, fact);
+      log.append([fact]);
+      console.error(`[worker] ${feishu.name} 还是送不出去：${message}`);
     }
   }
 }
@@ -309,15 +477,34 @@ async function tick(): Promise<void> {
     }
 
     log.append(facts);
+
+    // 卡片结算了，飞书那条消息要改：按钮去掉、结果写上去。
+    for (const fact of facts) {
+      if (fact.kind === "card.decided" || fact.kind === "card.closed") {
+        await refreshFeishu(fact.card);
+      }
+    }
   }
   // 应用其它进程（api）写进来的新事实。
   for (const fact of log.since(view.seq)) view = evolve(view, fact);
+  // 送不出去的通知再试一次。
+  await retryDeliveries();
 }
 
 console.log(`[worker] polling every ${POLL_INTERVAL}ms, data dir: ${DATA_DIR}`);
 const timer = setInterval(() => {
   void tick().catch((error) => console.error("[worker] tick failed:", error));
 }, POLL_INTERVAL);
+
+// 飞书卡片点击的常驻监听。
+if (feishu) {
+  feishu.listen((answer) => {
+    void onFeishuAnswer(answer).catch((error) =>
+      console.error("[worker] 飞书回答处理失败:", error),
+    );
+  });
+  console.log("[worker] 飞书通道已接上，等卡片点击");
+}
 
 function shutdown(): void {
   clearInterval(timer);

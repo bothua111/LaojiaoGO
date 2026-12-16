@@ -8,4 +8,8 @@ export * from "./channel.ts";
 export * from "./agents.ts";
 export * from "./auth.ts";
 export * from "./lease.ts";
+export * from "./delivery.ts";
+export * from "./feishu.ts";
+export * from "./feishu-cli.ts";
+export * from "./feishu-channel.ts";
 export * from "./windows-bridge.ts";

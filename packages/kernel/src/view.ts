@@ -42,6 +42,25 @@ export type Fact =
     }
   /** 释放占用：持有者确实退出了。 */
   | { kind: "run.released"; seq: number; at: number; run: number; session: string }
+  /** 通道把卡片送到了。`ref` 是通道给的消息编号，用来改这条消息。 */
+  | {
+      kind: "card.delivered";
+      seq: number;
+      at: number;
+      card: number;
+      channel: string;
+      /** 送达凭据；通道自己的消息编号。 */
+      ref: string | null;
+    }
+  /** 通道没送出去。记下来，等下再试。 */
+  | {
+      kind: "card.deliveryFailed";
+      seq: number;
+      at: number;
+      card: number;
+      channel: string;
+      error: string;
+    }
   | CardFact;
 
 import type { CardFact, CardState_ } from "./card.ts";
@@ -100,6 +119,28 @@ export type View = {
   leases: Record<string, SessionLease>;
   /** 每轮占用了哪个会话（轮次 → 会话），用来释放。 */
   claimedByRun: Record<number, string>;
+  /** 每张卡片在每个通道的送达记录（卡片 + 通道 → 凭据）。 */
+  deliveries: Record<string, CardDelivery>;
+};
+
+/** 一次送达的记录。 */
+export type CardDelivery = {
+  card: number;
+  channel: string;
+  /** 通道给的消息编号；改消息、补发都要靠它。 */
+  ref: string | null;
+  /** 送过几次。 */
+  tries: number;
+  /** 第一次送出去的时间（没送过是 null）。 */
+  firstTryAt: number | null;
+  /** 下次可以再送的时间；没送成功过是 null。 */
+  notBefore: number | null;
+  /** 送出去了；null 表示还没送成功过。 */
+  deliveredAt: number | null;
+  /** 上次送不出去的原因。 */
+  error: string | null;
+  /** 试满一小时，放弃再送。卡片还开着，网页链接照样能回答。 */
+  givenUp: boolean;
 };
 
 /** 空视图。从零重建日志时从这里开始。 */
@@ -118,6 +159,7 @@ export function emptyView(): View {
     lastRunByLane: {},
     leases: {},
     claimedByRun: {},
+    deliveries: {},
   };
 }
 

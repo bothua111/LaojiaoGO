@@ -13,6 +13,7 @@ import type { RawEvent, KernelEvent } from "@laojiaogo/contracts/event.ts";
 import { toKernelEvent } from "@laojiaogo/contracts/event.ts";
 import type { Receipt } from "@laojiaogo/contracts/card.ts";
 import { emptyView, eventKey, type Fact, type View } from "./view.ts";
+import { nextTryAt } from "./delivery.ts";
 
 /** Agent 交回的事件最多再派几层，防止自我繁殖。 */
 export const MAX_HOPS = 8;
@@ -28,6 +29,11 @@ export function matches(rule: Rule, event: KernelEvent): boolean {
   const when = rule.when;
   if ("cron" in when) return false;
   return when.source === event.source && when.types.includes(event.type);
+}
+
+/** 送达记录的键：一张卡片在一个通道上只有一条记录。 */
+export function deliveryKey(card: number, channel: string): string {
+  return `${card}:${channel}`;
 }
 
 /**
@@ -166,6 +172,54 @@ export function evolve(view: View, fact: Fact): View {
         running: { ...view.running, [run.rule]: Math.max(0, (view.running[run.rule] ?? 1) - 1) },
         // 事项记着最近一次结束的轮次：回答来了要接回它。
         lastRunByLane: { ...view.lastRunByLane, [laneOf(run.rule, run.run)]: fact.run },
+      };
+    }
+    case "card.delivered": {
+      // 送达记录：卡片 + 通道 → 凭据。改了消息要靠 ref。
+      const key = deliveryKey(fact.card, fact.channel);
+      const current = view.deliveries[key];
+      return {
+        ...view,
+        seq: fact.seq,
+        deliveries: {
+          ...view.deliveries,
+          [key]: {
+            card: fact.card,
+            channel: fact.channel,
+            ref: fact.ref,
+            tries: (current?.tries ?? 0) + 1,
+            firstTryAt: current?.firstTryAt ?? fact.at,
+            notBefore: null,
+            deliveredAt: fact.at,
+            error: null,
+            givenUp: false,
+          },
+        },
+      };
+    }
+    case "card.deliveryFailed": {
+      // 送不出去：记下原因，等一会儿再试。凭据保留（可能已经发出去了，只是回报丢了）。
+      const key = deliveryKey(fact.card, fact.channel);
+      const current = view.deliveries[key];
+      const tries = (current?.tries ?? 0) + 1;
+      const firstTryAt = current?.firstTryAt ?? fact.at;
+      return {
+        ...view,
+        seq: fact.seq,
+        deliveries: {
+          ...view.deliveries,
+          [key]: {
+            card: fact.card,
+            channel: fact.channel,
+            ref: current?.ref ?? null,
+            tries,
+            firstTryAt,
+            notBefore: nextTryAt(firstTryAt, tries),
+            deliveredAt: current?.deliveredAt ?? null,
+            error: fact.error,
+            givenUp: false,
+          },
+        },
       };
     }
     case "card.opened": {

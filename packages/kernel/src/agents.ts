@@ -372,7 +372,22 @@ export function resolveAgent(
     program,
     args: [],
     readSession: agent.readSession,
+    // 正文提取：规则里写的正则，第一个捕获组就是正文。
+    readText: agent.readText ? readTextBy(agent.readText) : undefined,
     strategy: auth.strategy,
+  };
+}
+
+/**
+ * 按正则从输出里取正文。
+ *
+ * 匹配不上就把原始输出当正文 —— 输出形态不对不该让整轮白跑。
+ */
+function readTextBy(pattern: string): (output: string) => string {
+  const re = new RegExp(pattern);
+  return (output: string) => {
+    const match = re.exec(output);
+    return match?.[1] ?? output;
   };
 }
 
