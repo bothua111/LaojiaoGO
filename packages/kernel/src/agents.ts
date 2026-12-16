@@ -7,8 +7,9 @@
  * 每条适配都是实测过的（2026-12-15），参数照抄下面注释里的原文。
  */
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { win32 as pathWin32 } from "node:path";
 import type { Agent } from "@laojiaogo/contracts/rule.ts";
+import { resolveAuth, describeAuth, type AuthStrategy } from "./auth.ts";
 import { toLinuxPath, toWindowsPath } from "./windows-bridge.ts";
 
 /** 一个内置适配器。 */
@@ -45,6 +46,15 @@ export type AgentAdapter = {
    * 密钥类的不写进代码，靠 service 的环境变量给；缺了就以 unavailable 报清楚缺哪个。
    */
   envFrom?: Record<string, string>;
+  /**
+   * 鉴权方式。
+   *
+   * - `login`：走产品自己的账号登录（默认）。
+   * - `gateway`：自带 key + 自定义 base_url，绕开产品账号。
+   *
+   * 这是**互斥**的两条路，不是主备：启动前就定好走哪条。
+   */
+  strategy?: AuthStrategy;
   /** Windows 侧可执行文件的候选位置（Windows 形式），按顺序找第一个存在的。 */
   windowsPaths?: string[];
   /**
@@ -259,6 +269,8 @@ export const ADAPTERS: AgentAdapter[] = [
     readText: readTraeText,
     // 网关密钥从 service 的环境变量来，不写进代码。
     envFrom: { MYGW_KEY: "LAOJIAOGO_TRAE_GW_KEY" },
+    // 走外部网关，不走账号登录（账号登录只对企业版开放）。
+    strategy: "gateway",
   },
 ];
 
@@ -272,12 +284,16 @@ export function adapterNamed(name: string): AgentAdapter | undefined {
  *
  * 候选全都不在就返回原来的默认值——报错留给运行期，
  * 这里不替用户做「装没装」的判断。
+ *
+ * 返回的是**当前系统认得的路径**：WSL 上给 `/mnt/e/...`，
+ * Windows 上给 `E:\...`。
  */
 export function resolveProgram(adapter: AgentAdapter): string {
   if (!adapter.windowsPaths) return adapter.program;
   for (const candidate of adapter.windowsPaths) {
-    const linux = toLinuxPath(candidate);
-    if (existsSync(linux)) return linux;
+    // 候选是 Windows 形式，探存在时换成本机形式。
+    const native = process.platform === "win32" ? candidate : toLinuxPath(candidate);
+    if (existsSync(native)) return native;
   }
   return adapter.program;
 }
@@ -299,29 +315,34 @@ export function resolveAgent(
   readSession?: string;
   readText?: (output: string) => string;
   env?: Record<string, string>;
+  strategy: AuthStrategy;
   unavailable?: string;
 } {
   const named = adapterNamed(name) ?? adapterNamed(agent.program ?? "");
   if (named) {
     const program = resolveProgram(named);
     // Electron 应用的脚本路径：在可执行文件旁边，转成 Windows 形式（electron 不认 /mnt/...）。
+    // 一律用 win32 语义拼：node:path 的默认语义跟着平台走，
+    // 在 Windows 上会把 /mnt/e/... 拼成 \mnt\e\...（挂到当前盘符后面）。
     const script = named.script
-      ? toWindowsPath(join(dirname(program), named.script.replace(/\\/g, "/")))
+      ? pathWin32.join(
+          pathWin32.dirname(toWindowsPath(program)),
+          named.script.replace(/\//g, "\\"),
+        )
       : null;
+
+    // 鉴权：先判定走哪条路（login 还是 gateway），再决定能不能启动。
+    const auth = resolveAuth({
+      strategy: named.strategy,
+      envFrom: named.envFrom,
+      env: process.env,
+    });
 
     // 环境变量：适配器写死的 + 从本机环境变量转来的（密钥不写进代码）。
     const env: Record<string, string> = { ...named.env };
-    let unavailable = named.unavailable;
-    if (named.envFrom) {
-      const missing: string[] = [];
-      for (const [target, source] of Object.entries(named.envFrom)) {
-        const value = process.env[source];
-        if (value) env[target] = value;
-        else missing.push(source);
-      }
-      if (missing.length > 0) {
-        unavailable = `${name} 需要环境变量：${missing.join("、")}`;
-      }
+    for (const [target, source] of Object.entries(named.envFrom ?? {})) {
+      const value = process.env[source];
+      if (value) env[target] = value;
     }
 
     return {
@@ -336,14 +357,23 @@ export function resolveAgent(
       readSession: named.readSession,
       readText: named.readText,
       env,
-      unavailable,
+      strategy: auth.strategy,
+      // 走 gateway 但缺密钥 → 不能启动，说明缺哪个变量。
+      unavailable: auth.ready ? named.unavailable : describeAuth(auth, name),
     };
   }
   const program = agent.program ?? "";
   // 没写 type 就按 program 猜：Windows 的可执行文件后缀。
   const type = agent.type ?? (/\.(cmd|exe|bat)$/i.test(program) ? "windows" : "native");
   // 自定义 program 只有一个字符串：整条当可执行文件，参数由调用方给。
-  return { type, program, args: [], readSession: agent.readSession };
+  const auth = resolveAuth({ strategy: agent.strategy, env: process.env });
+  return {
+    type,
+    program,
+    args: [],
+    readSession: agent.readSession,
+    strategy: auth.strategy,
+  };
 }
 
 /**

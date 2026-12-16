@@ -57,6 +57,13 @@ export const AgentSchema = z
     readSession: z.string().min(1).optional(),
     /** 工作目录。Windows 侧 Agent 用它；省略就用规则的 cwd。 */
     cwd: z.string().min(1).optional(),
+    /**
+     * 鉴权方式。两条路互斥，不是主备。
+     *
+     * - `login`：走产品自己的账号登录（默认）。
+     * - `gateway`：自带 API key + 自定义 base_url，绕开产品账号。
+     */
+    strategy: z.enum(["login", "gateway"]).optional(),
   })
   .strict();
 
