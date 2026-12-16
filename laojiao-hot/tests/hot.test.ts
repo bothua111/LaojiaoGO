@@ -7,7 +7,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanText, hashOf, parseFeed, parseHnTopStories, type HnStory } from "@laojiao/hot/collect.ts";
-import { loadIndustries, parseIndustry, type Score } from "@laojiao/hot/industry.ts";
+import { loadIndustries, parseIndustry, parseSource, type Score } from "@laojiao/hot/industry.ts";
+import { getPath, renderTemplate, toDate } from "@laojiao/hot/sources/json-list.ts";
+import { absolute, allowed, listingItself, navigationLink, fromHtml } from "@laojiao/hot/sources/web-list.ts";
 import { scoreAll, scoreItem } from "@laojiao/hot/score.ts";
 import { buildEvent } from "@laojiao/hot/push.ts";
 import { IndustryStore, industryDbPath } from "@laojiao/hot/store.ts";
@@ -110,9 +112,9 @@ test("行业库：查重与记录", () => {
   }
 });
 
-test("行业插件：加载与校验", () => {
-  const bad = { ...{ id: "x", name: "x", sources: [] }, sources: [] };
-  assert.throws(() => parseIndustry(bad), /sources/);
+test("行业插件：配置校验", () => {
+  assert.throws(() => parseIndustry({ id: "X", name: "x", sources: [] }), /id/);
+  assert.throws(() => parseSource({ id: "x", kind: "twitter", url: "https://x.example" }), /kind/);
 });
 
 test("行业插件：真实目录可加载（industries/ai）", () => {
@@ -148,4 +150,182 @@ test("查看页：内容转义，行业切换链接，CSP 严格", () => {
   assert.ok(html.includes("&lt;script&gt;"));
   assert.ok(html.includes(`href="/?industry=ai"`));
   assert.ok(HOT_PAGE_HEADERS["content-security-policy"].startsWith("default-src 'none'"));
+});
+
+// ---------- json_list（AIHOT 移植） ----------
+
+test("getPath：点分路径 + 数组下标", () => {
+  const data = { data: [{ article_info: { title: "掘金" } }] };
+  assert.equal(getPath(data, "data.0.article_info.title"), "掘金");
+  assert.equal(getPath(data, "data.9.x"), undefined);
+  assert.equal(getPath(null, "a"), undefined);
+});
+
+test("renderTemplate：编码与 raw", () => {
+  // AIHOT 的行为：路径斜杠不编码（%2F 还原成 /）
+  assert.equal(renderTemplate("https://juejin.cn/post/{article_id}", { article_id: "7/a" }), "https://juejin.cn/post/7/a");
+  assert.equal(renderTemplate("{raw:html_url}", { html_url: "https://x.example/a b" }), "https://x.example/a b");
+  assert.equal(renderTemplate("{missing}", {}), null);
+});
+
+test("toDate：epoch_s / epoch_ms / yyyymmdd / ISO", () => {
+  assert.equal(toDate(1700000000, "epoch_s"), 1700000000000);
+  assert.equal(toDate("1700000000000", "epoch_ms"), 1700000000000);
+  assert.equal(toDate("20261216", "yyyymmdd"), Date.parse("2026-12-16"));
+  assert.equal(toDate("2026-12-16T00:00:00Z", undefined), Date.parse("2026-12-16T00:00:00Z"));
+  assert.equal(toDate("garbage", undefined), null);
+  assert.equal(toDate(null, undefined), null);
+});
+
+test("json_list 源配置解析", () => {
+  const source = parseSource({
+    id: "json-juejin-ai",
+    kind: "json_list",
+    config: {
+      url: "https://api.juejin.cn/recommend_api/v1/article/recommend_cate_feed",
+      method: "POST",
+      bodyJson: { limit: 20, cate_id: "6809637769959178254" },
+      itemsPath: "data",
+      titlePaths: ["article_info.title"],
+      urlTemplate: "https://juejin.cn/post/{article_id}",
+      summaryPaths: ["article_info.brief_content"],
+      publishedAtPath: "article_info.ctime",
+      publishedAtUnit: "epoch_s",
+    },
+  });
+  assert.equal(source.kind, "json_list");
+});
+
+// ---------- web_list（AIHOT 移植） ----------
+
+const listing = "https://sakana.ai/blog";
+
+test("web_list：链接归一与导航剔除", () => {
+  assert.equal(absolute("/blog/a", listing), "https://sakana.ai/blog/a");
+  assert.equal(absolute("javascript:void(0)", listing), null);
+  assert.ok(listingItself("https://sakana.ai/blog?page=2", listing));
+  assert.ok(!listingItself("https://sakana.ai/blog/post-1", listing));
+  assert.ok(navigationLink("https://sakana.ai/blog/tag/llm", listing));
+  assert.ok(navigationLink("https://sakana.ai/blog/2025/", listing));
+  assert.ok(!navigationLink("https://sakana.ai/blog/new-model", listing));
+});
+
+test("web_list：URL 前缀黑白名单", () => {
+  const config = { allowUrlPrefixes: ["https://x.example/blog/"], denyUrlPrefixes: ["https://x.example/blog/private"] };
+  assert.ok(allowed("https://x.example/blog/a", config));
+  assert.ok(!allowed("https://x.example/blog/private/a", config));
+  assert.ok(!allowed("https://y.example/other", config));
+  assert.ok(allowed("https://y.example/other", {}));
+});
+
+test("fromHtml：通用启发式 + selectors + 日期", () => {
+  const html = `<html><body>
+    <nav><a href="https://sakana.ai/blog/tag/ai">标签页</a></nav>
+    <article>
+      <h2><a href="/blog/alpha-cpu">Alpha CPU 论文发表</a></h2>
+      <time datetime="2026-12-01T00:00:00Z"></time>
+    </article>
+    <article>
+      <h2><a href="/blog/beta-llm">Beta LLM 开源</a></h2>
+      <time datetime="2026-12-10T00:00:00Z"></time>
+    </article>
+    <a href="/contact">联系我们页</a>
+  </body></html>`;
+  const source = parseSource({ id: "web-sakana", kind: "web_list", config: { url: listing, itemSelector: "article", titleSelector: "h2", publishedAtSelector: "time" } });
+  const items = fromHtml(html, listing, source);
+  assert.equal(items.length, 2);
+  assert.equal(items[0]!.url, "https://sakana.ai/blog/alpha-cpu");
+  assert.equal(items[0]!.publishedAt, Date.parse("2026-12-01T00:00:00Z"));
+  assert.ok(items[0]!.hash.length > 0);
+});
+
+test("fromHtml：无 selectors 时全页 a[href]，剔除导航与列表自身", () => {
+  const html = `<html><body>
+    <a href="https://sakana.ai/blog">首页</a>
+    <a href="https://sakana.ai/blog/generic-post-abc">一篇普通文章的标题</a>
+    <a href="https://sakana.ai/blog/page/2">下一页</a>
+  </body></html>`;
+  const source = parseSource({ id: "web-generic", kind: "web_list", config: { url: listing } });
+  const items = fromHtml(html, listing, source);
+  assert.equal(items.length, 1);
+  assert.equal(items[0]!.url, "https://sakana.ai/blog/generic-post-abc");
+});
+
+// ---------- 按源调度（AIHOT interval + 退避） ----------
+
+test("source_state：到期判断、失败退避、条件请求游标", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sched-"));
+  try {
+    const store = new IndustryStore(join(dir, "ai", "items.db"));
+    assert.ok(store.sourceDue("s1", 60_000, 1000), "没采过的立即到期");
+
+    const validator = { etag: "W/\"x\"", lastModified: "Tue, 15 Dec 2026", responseUrl: "https://x.example/rss" };
+    store.recordSourceOk("s1", validator, 1000);
+    assert.ok(!store.sourceDue("s1", 60_000, 60_999), "间隔没到不采");
+    assert.ok(store.sourceDue("s1", 60_000, 61_000), "间隔到了就采");
+    const state = store.sourceState("s1")!;
+    assert.equal(state.failCount, 0);
+    assert.equal(state.cursor?.etag, "W/\"x\"");
+
+    store.recordSourceFail("s1", 2000);
+    store.recordSourceFail("s1", 3000);
+    const failed = store.sourceState("s1")!;
+    assert.equal(failed.failCount, 2);
+    // 失败 2 次 → 4 倍退避：最后一次尝试在 3000，要等 4 分钟（240s）
+    assert.ok(!store.sourceDue("s1", 60_000, 3000 + 60_000 * 4 - 1));
+    assert.ok(store.sourceDue("s1", 60_000, 3000 + 60_000 * 4));
+
+    store.recordSourceOk("s1", validator, 4000);
+    assert.equal(store.sourceState("s1")!.failCount, 0, "成功清零退避");
+    store.close();
+  } finally {
+    try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows 句柄释放有延迟，清理失败不碍事 */ }
+  }
+});
+
+test("importKnown：AIHOT 历史文章灌进去重库", () => {
+  const dir = mkdtempSync(join(tmpdir(), "import-"));
+  try {
+    const store = new IndustryStore(join(dir, "ai", "items.db"));
+    store.importKnown([
+      { hash: "k1", title: "旧文一", url: "https://old.example/1", publishedAt: 1700000000000, collectedAt: 1700000000000 },
+      { hash: "k2", title: "旧文二", url: "https://old.example/2", publishedAt: null, collectedAt: 1700000000000 },
+    ]);
+    store.importKnown([{ hash: "k1", title: "旧文一", url: "https://old.example/1", publishedAt: 1700000000000, collectedAt: 1700000000000 }]);
+    assert.equal(store.count(), 2);
+    assert.equal(store.filterNew([{ hash: "k1", title: "旧文一", url: "https://old.example/1", summary: "", source: "s", publishedAt: null, score: 9 }]).length, 0);
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("loadIndustry：sources.json 文件清单 + 重复 id 报错", () => {
+  const root = join(tmpdir(), "industries-sources-file");
+  mkdirSync(join(root, "ai"), { recursive: true });
+  try {
+    writeFileSync(
+      join(root, "ai", "industry.json"),
+      JSON.stringify({ id: "ai", name: "AI 行业", score: { keywords: {}, base: 0 } }),
+      "utf8",
+    );
+    writeFileSync(
+      join(root, "ai", "sources.json"),
+      JSON.stringify({ sources: [{ id: "rss-one", kind: "rss", config: { feedUrl: "https://x.example/rss" }, intervalMinutes: 120, enabled: false }] }),
+      "utf8",
+    );
+    writeFileSync(join(root, "ai", "prompt.md"), "# 提示词", "utf8");
+    const loaded = loadIndustries(root);
+    assert.equal(loaded.length, 1);
+    assert.equal(loaded[0]!.sources.length, 1);
+    assert.equal(loaded[0]!.sources[0]!.enabled, false, "AIHOT 迁来的停用状态要保留");
+    assert.equal(loaded[0]!.sources[0]!.intervalMinutes, 120);
+
+    // 重复 id 直接报错
+    const bad = JSON.parse(JSON.stringify(loaded[0]!.sources[0]!)) as Record<string, unknown>;
+    writeFileSync(join(root, "ai", "industry.json"), JSON.stringify({ id: "ai", name: "AI 行业", sources: [bad] }), "utf8");
+    assert.throws(() => loadIndustries(root), /重复/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

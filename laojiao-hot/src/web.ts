@@ -37,6 +37,7 @@ export type IndustryStat = {
   name: string;
   enabled: boolean;
   count: number;
+  sources?: number;
 };
 
 export type IndustryRow = { title: string; url: string; score: number; collectedAt: number };
@@ -47,7 +48,8 @@ export function hotPage(stats: IndustryStat[], selected: string | null, rows: In
     .map((stat) => {
       const on = stat.id === selected ? ' class="on"' : "";
       const state = stat.enabled ? "" : "（停用）";
-      return `<a href="/?industry=${escaped(stat.id)}"${on}>${escaped(stat.name)}${state}</a>`;
+      const sources = stat.sources === undefined ? "" : ` · ${stat.sources} 源`;
+      return `<a href="/?industry=${escaped(stat.id)}"${on}>${escaped(stat.name)}${sources}${state}</a>`;
     })
     .join("");
 
