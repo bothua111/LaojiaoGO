@@ -1,0 +1,30 @@
+{
+  "id": "ai",
+  "name": "AI 行业",
+  "enabled": true,
+  "sources": [
+    { "id": "jiqizhixin", "kind": "rss", "url": "https://www.jiqizhixin.com/rss", "limit": 20 },
+    { "id": "arxiv-cs-ai", "kind": "rss", "url": "http://export.arxiv.org/rss/cs.AI", "limit": 20 },
+    { "id": "hn", "kind": "hn", "url": "https://hacker-news.firebaseio.com/v0/", "limit": 15 }
+  ],
+  "score": {
+    "keywords": {
+      "agent": 3,
+      "llm": 3,
+      "大模型": 3,
+      "智能体": 3,
+      "多模态": 2,
+      "开源": 2,
+      "reasoning": 2,
+      "rag": 2,
+      "benchmark": 1,
+      "inference": 1,
+      "训练": 2,
+      "推理": 1,
+      "发布": 2,
+      "融资": 2
+    },
+    "base": 0
+  },
+  "topN": 10
+}

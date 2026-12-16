@@ -69,9 +69,18 @@ export function parseRawEvent(input: unknown): RawEvent {
   return result.data;
 }
 
-/** 把外部事件转成内核事件；外部没有的字段用默认值。 */
-export function toKernelEvent(event: RawEvent): KernelEvent {
-  return { ...event, hops: 0, resumeRun: null };
+/**
+ * 把事件转成内核事件。
+ *
+ * 外部来源（RawEvent）没有 hops/resumeRun，用默认值——外部设不了这两个字段；
+ * 内核自己构造的事件（如工作流步骤事件）可以带上它们。
+ */
+export function toKernelEvent(event: RawEvent | KernelEvent): KernelEvent {
+  return {
+    ...event,
+    hops: "hops" in event ? event.hops : 0,
+    resumeRun: "resumeRun" in event ? event.resumeRun : null,
+  };
 }
 
 /** 校验一条内核事件。 */

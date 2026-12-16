@@ -45,7 +45,7 @@ jobs:
       - name: Smoke check
         run: |
           set -euo pipefail
-          LAOJIAOGO_API_PORT=3101 node apps/api/src/main.ts > "$RUNNER_TEMP/api.log" 2>&1 &
+          LAOJIAOGO_API_PORT=3101 node laojiao-loop/apps/api/src/main.ts > "$RUNNER_TEMP/api.log" 2>&1 &
           for i in $(seq 1 30); do
             curl -fsS -o /dev/null http://127.0.0.1:3101/api/health && break
             sleep 1
@@ -53,6 +53,11 @@ jobs:
           curl -fsS http://127.0.0.1:3101/api/health | grep -q '"ok":true'
           curl -fsS -X POST -H 'content-type: application/json' \
             -d '{"source":"manual","type":"demo.ping","subject":"ci-1"}' \
+            http://127.0.0.1:3101/api/events | grep -q '"run.dispatched"'
+          # 工作流编译进规则集：热点事件能派给示例工作流的第一步。
+          curl -fsS http://127.0.0.1:3101/api/rules | grep -q 'wf:ai-news-wechat:topic'
+          curl -fsS -X POST -H 'content-type: application/json' \
+            -d '{"source":"http","type":"hot.item.collected","subject":"hot/ci/1","payload":{"items":[]}}' \
             http://127.0.0.1:3101/api/events | grep -q '"run.dispatched"'
 
       - name: Server logs

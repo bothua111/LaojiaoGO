@@ -1,0 +1,36 @@
+{
+  "id": "ai-news-wechat",
+  "name": "AI 资讯 → 公众号草稿",
+  "enabled": true,
+  "description": "热点采集推来的 AI 行业资讯：选题 → 写作 → 审稿 → 同步公众号草稿箱。首步需要人确认选题（Agent 会开卡片）。",
+  "trigger": { "source": "http", "types": ["hot.item.collected"] },
+  "steps": [
+    {
+      "id": "topic",
+      "kind": "agent",
+      "to": "workbuddy",
+      "resume": false,
+      "prompt": "你是 AI 行业的资讯编辑。下面是刚采集到的行业资讯（JSON 数组，含标题/链接/摘要/分数）和行业提示词。\n\n【行业提示词】\n{{payload.prompt}}\n\n【本轮资讯】\n{{payload.items}}\n\n按行业提示词里的选题要求选出 1-3 条值得写的选题，排出顺序并各配一句选题理由。把选题方案放在回复最后，用 agent-autoloop 代码块开一张 ask 卡片（options 里给「按这个选题写」和「这轮不写」），等人拍板。"
+    },
+    {
+      "id": "write",
+      "kind": "agent",
+      "to": "workbuddy",
+      "resume": true,
+      "prompt": "选题已经确认，接着写稿。按行业提示词里的写作要求写正文。\n\n【行业提示词】\n{{payload.prompt}}\n\n【本轮资讯（素材）】\n{{payload.items}}\n\n写完直接给全文，第一行用 `# 标题` 给出公众号标题。"
+    },
+    {
+      "id": "review",
+      "kind": "agent",
+      "to": "qoder",
+      "resume": false,
+      "prompt": "你是微信公众号的审稿编辑。下面是一篇待审稿件和平台审稿要求。\n\n【审稿要求】\n{{payload.prompt}}\n\n【稿件】\n{{payload.output}}\n\n按审稿要求逐条检查。有问题就改正，最后输出定稿全文（保持 `# 标题` 在第一行），并在回复末尾用 agent-autoloop 代码块开一张 notice 卡片告知审稿结论。"
+    },
+    {
+      "id": "publish",
+      "kind": "publish",
+      "channel": "wechat-draft",
+      "resume": false
+    }
+  ]
+}

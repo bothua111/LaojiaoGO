@@ -10,13 +10,15 @@
  * 用 Node 内置 http，不引框架：口子很少，换实现成本低。
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { parseRawEvent } from "@laojiaogo/contracts/event.ts";
-import { parseRulesFile, type RulesFile } from "@laojiaogo/contracts/rule.ts";
+import type { RulesFile } from "@laojiaogo/contracts/rule.ts";
 import { decide, decideCardAnswer } from "@laojiaogo/kernel/decide.ts";
 import { cardPage, PAGE_HEADERS } from "@laojiaogo/kernel/card-page.ts";
+import { workflowPage, WORKFLOW_PAGE_HEADERS, type WorkflowSummary } from "@laojiaogo/kernel/workflow-page.ts";
+import { loadRulesWithWorkflows, loadWorkflows, parseWorkflow, type Workflow } from "@laojiaogo/kernel/workflow.ts";
 import { toCardView } from "@laojiaogo/kernel/card-view.ts";
 import { cardCredentialValid, type Environment } from "@laojiaogo/kernel/credentials.ts";
 import { FactLog } from "@laojiaogo/store/factlog.ts";
@@ -25,6 +27,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
 const DATA_DIR = process.env.LAOJIAOGO_DATA_DIR ?? join(ROOT, ".data");
 const RULES_PATH = process.env.LAOJIAOGO_RULES ?? join(ROOT, "rules.json");
+const WORKFLOWS_DIR = process.env.LAOJIAOGO_WORKFLOWS ?? join(ROOT, "workflows");
 const PORT = Number(process.env.LAOJIAOGO_API_PORT ?? 3001);
 const PUBLIC_URL = process.env.LAOJIAOGO_PUBLIC_URL ?? `http://127.0.0.1:${PORT}`;
 
@@ -34,7 +37,42 @@ const SECRET = process.env.LAOJIAOGO_SECRET ?? "local-dev-secret";
 const env: Environment = { secret: SECRET, publicUrl: PUBLIC_URL };
 
 function loadRules(): RulesFile {
-  return parseRulesFile(JSON.parse(readFileSync(RULES_PATH, "utf8")));
+  // rules.json 是手写的规则；workflows/*.json 编译成普通规则后合并。
+  return loadRulesWithWorkflows(RULES_PATH, WORKFLOWS_DIR);
+}
+
+/** 目录里全部工作流（含停用的），按文件名排序。 */
+function loadAllWorkflows(): Workflow[] {
+  return loadWorkflows(WORKFLOWS_DIR);
+}
+
+/** 工作流的对外摘要。 */
+function summaryOf(workflows: Workflow[]): WorkflowSummary[] {
+  return workflows.map((wf) => ({
+    id: wf.id,
+    name: wf.name,
+    description: wf.description,
+    enabled: wf.enabled,
+    steps: wf.steps.map((step) => ({
+      id: step.id,
+      kind: step.kind,
+      to: step.kind === "agent" ? (step.to ?? "") : `publish:${step.channel ?? ""}`,
+    })),
+  }));
+}
+
+/** 改一个工作流的启停：改的是本机 workflows/*.json，不是事实日志。 */
+function setWorkflowEnabled(id: string, enabled: boolean): void {
+  const names = readdirSync(WORKFLOWS_DIR).filter((name) => name.endsWith(".json"));
+  for (const name of names) {
+    const file = join(WORKFLOWS_DIR, name);
+    const wf = parseWorkflow(JSON.parse(readFileSync(file, "utf8")));
+    if (wf.id !== id) continue;
+    if (wf.enabled === enabled) return;
+    writeFileSync(file, `${JSON.stringify({ ...wf, enabled }, null, 2)}\n`, "utf8");
+    return;
+  }
+  throw new Error(`没有编号为 ${id} 的工作流`);
 }
 
 function json(res: ServerResponse, status: number, body: unknown): void {
@@ -96,6 +134,76 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "GET" && url.pathname === "/api/rules") {
       json(res, 200, loadRules());
+      return;
+    }
+
+    // 工作流：列表（JSON）、启停（POST）、查看页。
+    if (req.method === "GET" && url.pathname === "/api/workflows") {
+      json(res, 200, { workflows: summaryOf(loadAllWorkflows()) });
+      return;
+    }
+
+    if (req.method === "POST" && /^\/api\/workflows\/([a-z0-9-]+)\/enabled$/.test(url.pathname)) {
+      const id = url.pathname.split("/")[3];
+      const contentType = req.headers["content-type"] ?? "";
+      let enabled: boolean | undefined;
+      let keyOk: boolean;
+      let backToPage = false;
+      if (contentType.includes("application/x-www-form-urlencoded")) {
+        // 工作流页的表单：启停 + 操作密钥。
+        const fields = new URLSearchParams(await readBody(req));
+        enabled = fields.get("enabled") === "true" ? true : fields.get("enabled") === "false" ? false : undefined;
+        keyOk = OWNER_KEY === "" || (fields.get("key") ?? "") === OWNER_KEY;
+        backToPage = true;
+      } else {
+        if (!authorized(req)) {
+          json(res, 401, { error: "没有这个密钥" });
+          return;
+        }
+        const body = JSON.parse(await readBody(req)) as { enabled?: boolean };
+        enabled = body.enabled;
+        keyOk = true;
+      }
+      if (!keyOk) {
+        const message = "密钥不对，没有改";
+        if (backToPage) {
+          res.writeHead(303, { location: `/workflows?message=${encodeURIComponent(message)}` });
+          res.end();
+          return;
+        }
+        json(res, 401, { error: message });
+        return;
+      }
+      if (typeof enabled !== "boolean") {
+        json(res, 400, { error: "需要 enabled: true|false" });
+        return;
+      }
+      try {
+        setWorkflowEnabled(id, enabled);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (backToPage) {
+          res.writeHead(303, { location: `/workflows?message=${encodeURIComponent(message)}` });
+          res.end();
+          return;
+        }
+        json(res, 400, { error: message });
+        return;
+      }
+      const note = `${id} 已${enabled ? "启用" : "停用"}`;
+      if (backToPage) {
+        res.writeHead(303, { location: `/workflows?message=${encodeURIComponent(note)}` });
+        res.end();
+        return;
+      }
+      json(res, 200, { ok: true, id, enabled });
+      return;
+    }
+
+    if (req.method === "GET" && (url.pathname === "/workflows" || url.pathname === "/wf")) {
+      const message = url.searchParams.get("message");
+      res.writeHead(200, WORKFLOW_PAGE_HEADERS);
+      res.end(workflowPage(summaryOf(loadAllWorkflows()), message, OWNER_KEY !== ""));
       return;
     }
 

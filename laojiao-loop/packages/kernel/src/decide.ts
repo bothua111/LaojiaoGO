@@ -37,6 +37,24 @@ export function deliveryKey(card: number, channel: string): string {
 }
 
 /**
+ * 算一条规则要不要接回某个旧会话：要接的话，会话还得是空闲的。
+ *
+ * 会话已被占用就不接：同一时刻一个会话只能有一个写者。
+ * 租约还在（持有者生死不明）也算占用 —— 宁可等，不可双写。
+ */
+export function resumeSessionFor(view: View, rule: Rule, originRun: number | null): string | null {
+  if (!rule.resume || originRun === null) return null;
+  const originSession = view.sessions[originRun];
+  if (!originSession) return null;
+  const taken =
+    view.leases[originSession] !== undefined ||
+    Object.values(view.active).some(
+      (other) => other.run !== originRun && other.resume !== null && other.resume === originSession,
+    );
+  return taken ? null : originSession;
+}
+
+/**
  * 决策主入口：给定视图、输入、当前时间与规则，产出要落盘的事实。
  * 不修改 view，不产生副作用。
  */
@@ -78,6 +96,8 @@ export function decide(view: View, input: EventInput, rules: RulesFile, now: num
       to: rule.to,
       cwd: rule.cwd,
       hops,
+      resume: resumeSessionFor(view, rule, event.resumeRun),
+      event,
     });
   }
 
@@ -108,6 +128,7 @@ export function evolve(view: View, fact: Fact): View {
             startedAt: fact.at,
             resume: fact.resume ?? null,
             answers: fact.answers ?? [],
+            trigger: fact.event ?? null,
           },
         },
         nextRun: fact.run + 1,
@@ -448,15 +469,7 @@ export function decideCardAnswer(
 
   const run = view.nextRun;
   // 尽量接回原来的会话：那个会话对应的是提问那一轮。
-  const originSession = card.run !== null ? view.sessions[card.run] : undefined;
-  // 会话已被占用就不接：同一时刻一个会话只能有一个写者。
-  // 租约还在（持有者生死不明）也算占用 —— 宁可等，不可双写。
-  const sessionTaken =
-    (originSession !== undefined && view.leases[originSession] !== undefined) ||
-    Object.values(view.active).some(
-      (other) => other.run !== card.run && other.resume !== null && other.resume === originSession,
-    );
-  const resume = rule.resume && originSession && !sessionTaken ? originSession : null;
+  const resume = resumeSessionFor(view, rule, card.run);
 
   facts.push({
     kind: "run.dispatched",

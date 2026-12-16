@@ -26,6 +26,8 @@ export type Fact =
       resume?: string | null;
       /** 这一轮要交给 Agent 的回答（来自卡片）。 */
       answers?: RunAnswer[];
+      /** 触发这一轮的事件：只带资料，worker 拿它展开提示词里的 `{{payload.*}}`。 */
+      event?: KernelEvent;
     }
   | { kind: "run.finished"; seq: number; at: number; run: number; ok: boolean; note: string }
   | { kind: "run.started"; seq: number; at: number; run: number; session: string }
@@ -89,6 +91,8 @@ export type ActiveRun = {
   resume: string | null;
   /** 这一轮要交给 Agent 的回答。 */
   answers: RunAnswer[];
+  /** 触发这一轮的事件（资料）；卡片回答派来的轮次没有事件。 */
+  trigger: KernelEvent | null;
 };
 
 /** 内核视图：全部是事实算出来的只读快照。 */

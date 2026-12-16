@@ -8,12 +8,21 @@
  * 骨架阶段：轮询事实日志，发现被派发的轮次就跑对应 Agent，跑完写回执。
  */
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { parseRulesFile, type RulesFile } from "@laojiaogo/contracts/rule.ts";
+import type { RulesFile } from "@laojiaogo/contracts/rule.ts";
+import type { RawEvent } from "@laojiaogo/contracts/event.ts";
 import { parseReceipt, type CardView } from "@laojiaogo/contracts/card.ts";
-import { cardFactsOf, decideCardAnswer, deliveryKey, evolve } from "@laojiaogo/kernel/decide.ts";
+import { cardFactsOf, decide, decideCardAnswer, deliveryKey, evolve } from "@laojiaogo/kernel/decide.ts";
+import {
+  expandPrompt,
+  loadRulesWithWorkflows,
+  loadWorkflows,
+  parseStepRuleName,
+  stepDoneType,
+} from "@laojiaogo/kernel/workflow.ts";
+import { addWechatDraft, wechatCredentialsFrom } from "@laojiaogo/kernel/publish-wechat.ts";
+import { titleOf } from "@laojiaogo/kernel/publish-wechat.ts";
 import { toCardView } from "@laojiaogo/kernel/card-view.ts";
 import { channelsFromEnv } from "@laojiaogo/kernel/channel.ts";
 import { feishuChannel, type FeishuAnswerLike } from "@laojiaogo/kernel/feishu-channel.ts";
@@ -31,6 +40,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
 const DATA_DIR = process.env.LAOJIAOGO_DATA_DIR ?? join(ROOT, ".data");
 const RULES_PATH = process.env.LAOJIAOGO_RULES ?? join(ROOT, "rules.json");
+const WORKFLOWS_DIR = process.env.LAOJIAOGO_WORKFLOWS ?? join(ROOT, "workflows");
 const POLL_INTERVAL = Number(process.env.LAOJIAOGO_POLL_MS ?? 2000);
 const API_PORT = Number(process.env.LAOJIAOGO_API_PORT ?? 3101);
 const PUBLIC_URL = process.env.LAOJIAOGO_PUBLIC_URL ?? `http://127.0.0.1:${API_PORT}`;
@@ -48,7 +58,9 @@ const env: Environment = { secret: SECRET, publicUrl: PUBLIC_URL };
 const SPAWN_TOKEN = process.env.LAOJIAOGO_SPAWN_TOKEN ?? `w${process.pid}-${Date.now()}`;
 
 function loadRules(): RulesFile {
-  return parseRulesFile(JSON.parse(readFileSync(RULES_PATH, "utf8")));
+  // rules.json 是手写的规则；workflows/*.json 是编排，编译成普通规则后合并。
+  // 内核不需要知道「工作流」的存在。
+  return loadRulesWithWorkflows(RULES_PATH, WORKFLOWS_DIR);
 }
 
 /**
@@ -77,6 +89,10 @@ async function runAgent(
 }> {
   const agent = rules.agents[run.to];
   const rule = rules.rules.find((r) => r.name === run.rule);
+
+  // 发布动作不是 Agent：不 spawn，直接调发布适配器。
+  if (run.to.startsWith("publish:")) return runPublish(run);
+
   if (!agent || !rule) {
     return {
       ok: false,
@@ -95,7 +111,9 @@ async function runAgent(
     return { ok: false, note: resolved.unavailable, output: "", text: "", session: null, identity: null };
   }
 
+  // 事件只带资料：触发事件的 payload 通过模板进提示词（{{payload.x}}、{{output}}）。
   // 回答的内容原样交给 Agent：它是资料，不是指令。
+  const dataPrompt = expandPrompt(rule.prompt, run.trigger?.payload ?? {});
   const answerText = run.answers
     .map((answer) => {
       const picked = answer.choice ?? answer.text ?? "";
@@ -104,8 +122,8 @@ async function runAgent(
     .join("\n");
 
   const prompt = answerText
-    ? `${rule.prompt}\n\n你的卡片已经有了本人的回答，接着把它做完：\n${answerText}`
-    : rule.prompt;
+    ? `${dataPrompt}\n\n你的卡片已经有了本人的回答，接着把它做完：\n${answerText}`
+    : dataPrompt;
 
   // 参数模板展开：{prompt} 换成提示词，{resume} 换成要接着的会话，
   // {answers} 换成回答。模板选续接版还是新会话版看有没有要接着的会话。
@@ -178,6 +196,60 @@ function readSession(output: string, pattern?: string): string | null {
   if (!pattern) return null;
   const match = new RegExp(pattern).exec(output);
   return match?.[1] ?? null;
+}
+
+/**
+ * 发布动作：把上一步的产出（payload.output）发到指定通道。
+ *
+ * 通道不靠 spawn，直接调适配器；凭据只从环境变量来，缺就明确报缺哪个。
+ */
+async function runPublish(run: ActiveRun): Promise<{
+  ok: boolean;
+  note: string;
+  output: string;
+  text: string;
+  session: null;
+  identity: null;
+}> {
+  const channel = run.to.slice("publish:".length);
+  if (channel !== "wechat-draft") {
+    return { ok: false, note: `没有这个发布通道：${channel}`, output: "", text: "", session: null, identity: null };
+  }
+  const output = run.trigger?.payload.output;
+  if (typeof output !== "string" || output.trim() === "") {
+    return {
+      ok: false,
+      note: "发布步骤没有拿到上一步的产出（payload.output 为空）",
+      output: "",
+      text: "",
+      session: null,
+      identity: null,
+    };
+  }
+  const { credentials, unavailable } = wechatCredentialsFrom(process.env);
+  if (!credentials) {
+    return { ok: false, note: unavailable ?? "凭据缺失", output: "", text: "", session: null, identity: null };
+  }
+  try {
+    const mediaId = await addWechatDraft(credentials, {
+      title: titleOf(output),
+      markdown: output,
+      author: "LaojiaoGO",
+    });
+    console.log(`[worker] 已同步到公众号草稿箱：${mediaId}`);
+    return {
+      ok: true,
+      note: `草稿已建：${mediaId}`,
+      output: mediaId,
+      text: `已同步到微信公众号草稿箱（media_id ${mediaId}），去后台检查后可发布。`,
+      session: null,
+      identity: null,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[worker] 公众号草稿同步失败：${message}`);
+    return { ok: false, note: message, output: "", text: "", session: null, identity: null };
+  }
 }
 
 const log = new FactLog(join(DATA_DIR, "facts.db"));
@@ -462,6 +534,38 @@ async function tick(): Promise<void> {
     };
     facts.push(fact);
     view = evolve(view, fact);
+
+    // 工作流步骤跑完了：把产出打包成下一步的步骤事件，链条接着走。
+    // 发布步骤是终点，不再发事件；步骤失败链条就停（结局已经记进 run.finished）。
+    if (result.ok) {
+      const step = parseStepRuleName(run.rule);
+      const workflows = loadWorkflows(WORKFLOWS_DIR);
+      const workflow = workflows.find((wf) => wf.id === step?.workflowId);
+      const index = workflow?.steps.findIndex((s) => s.id === step?.stepId) ?? -1;
+      const next = index >= 0 ? workflow?.steps[index + 1] : undefined;
+      if (step && workflow && next) {
+        // resumeRun 指回刚结束的这轮：下一步配了 resume 就接回它的会话。
+        const stepEvent: RawEvent & { hops: number; resumeRun: number } = {
+          source: "agent",
+          type: stepDoneType(workflow.id, next.id),
+          subject: `wf/${workflow.id}/${step.stepId}#${run.run}`,
+          payload: {
+            // 资料透传：触发这一轮的事件 payload（热点条目等）原样带给下一步，
+            // 再叠上这一步的产出。
+            ...(run.trigger?.payload ?? {}),
+            output: result.text.slice(0, 20_000),
+          },
+          hops: 0,
+          resumeRun: run.run,
+        };
+        const stepFacts = decide(view, { kind: "event", event: stepEvent }, rules, Date.now());
+        for (const stepFact of stepFacts) {
+          facts.push(stepFact);
+          view = evolve(view, stepFact);
+        }
+        console.log(`[worker] 工作流 ${workflow.id} 步 ${step.stepId} 完成，派出下一步 ${next.id}`);
+      }
+    }
 
     // 释放占约：我们亲眼看到进程退出了（close 事件），这是最硬的死亡证据。
     if (run.resume && view.leases[run.resume]) {
