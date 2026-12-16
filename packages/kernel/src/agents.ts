@@ -65,9 +65,11 @@ function jsonStringField(output: string, field: string): string | null {
 }
 
 /**
- * CodeBuddy 的 JSON 输出：{"type":"result","result":"回复正文",...}
+ * Claude Code 系的 JSON 输出：{"type":"result","result":"回复正文","session_id":"..."}
+ *
+ * CodeBuddy 和 Qoder 都是这个形状。
  */
-function readCodeBuddyText(output: string): string {
+function readResultText(output: string): string {
   return jsonStringField(output, "result") ?? output;
 }
 
@@ -115,7 +117,7 @@ export const ADAPTERS: AgentAdapter[] = [
     args: ["--cli", "--print", "{prompt}", "--output-format", "json"],
     resumeArgs: ["--cli", "--print", "{prompt}", "--output-format", "json", "--resume", "{resume}"],
     readSession: '"session_id"\\s*:\\s*"([^"]+)"',
-    readText: readCodeBuddyText,
+    readText: readResultText,
     // 不设这个变量 electron 会开窗口，然后什么都不输出就退出。
     env: { ELECTRON_RUN_AS_NODE: "1" },
   },
@@ -131,7 +133,7 @@ export const ADAPTERS: AgentAdapter[] = [
     args: ["--cli", "--print", "{prompt}", "--output-format", "json"],
     resumeArgs: ["--cli", "--print", "{prompt}", "--output-format", "json", "--resume", "{resume}"],
     readSession: '"session_id"\\s*:\\s*"([^"]+)"',
-    readText: readCodeBuddyText,
+    readText: readResultText,
     env: { ELECTRON_RUN_AS_NODE: "1" },
   },
   {
@@ -147,7 +149,9 @@ export const ADAPTERS: AgentAdapter[] = [
     readText: readOpencodeText,
   },
   {
-    // 实测：`qoderclicn -p "提示词"`，`-r/--resume [id]`，`-o/--output-format`
+    // 实测（已登录）：`qoderclicn -p "提示词" --output-format json`
+    // 输出与 CodeBuddy 同构：{"type":"result","result":"正文","session_id":"..."}
+    // 续接 `-r <id>` 实测有效，返回同一个 session_id。
     name: "qoder",
     type: "windows",
     program: "/mnt/c/Users/siuphua/.qoder-cn/bin/qoderclicn/qoderclicn.exe",
@@ -155,13 +159,19 @@ export const ADAPTERS: AgentAdapter[] = [
       "C:\\Users\\siuphua\\.qoder-cn\\bin\\qoderclicn\\qoderclicn.exe",
       "C:\\Users\\siuphua\\.qoder\\bin\\qoderclicn.exe",
     ],
-    args: ["-p", "{prompt}"],
-    resumeArgs: ["-p", "{prompt}", "-r", "{resume}"],
-    readSession: '"(?:session_id|sessionId|sessionID)"\\s*:\\s*"([^"]+)"',
+    args: ["-p", "{prompt}", "--output-format", "json"],
+    resumeArgs: ["-p", "{prompt}", "--output-format", "json", "-r", "{resume}"],
+    readSession: '"session_id"\\s*:\\s*"([^"]+)"',
+    readText: readResultText,
   },
   {
     // 实测：`traecli exec "提示词" --json`，续接 `traecli exec resume <id> "提示词"`
     // 注意：TRAE CLI 2.0 的 `-p` 短参被 `--profile` 占用，别用。
+    //
+    // 但**本机这个账号用不了**：TRAE CLI 只接受企业版（ToB）账号登录，
+    // 个人版走 `console.enterprise.trae.cn` 会被判「飞书个人版暂不支持使用」。
+    // `login --from-app` 这个构建也不支持；`TRAECLI_HOST` 改不动入口。
+    // 参数是按 `--help` 写的，等有企业版账号后需要实测确认 session 字段名。
     name: "trae",
     type: "windows",
     program: "/mnt/c/Users/siuphua/AppData/Local/Programs/TraeCLI/bin/traex.exe",

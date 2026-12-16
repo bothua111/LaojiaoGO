@@ -118,6 +118,21 @@ test("取出的正文能解析成回执", () => {
   assert.equal(parsed.receipt.ask[0].title, "选个颜色");
 });
 
+// Qoder 与 CodeBuddy 输出同构，正文也要从 result 字段取。
+test("从 Qoder 的 JSON 输出里取回复正文", () => {
+  const adapter = mustAdapter("qoder");
+  assert.ok(adapter.readText, "qoder 适配器没有 readText");
+  const output = JSON.stringify({
+    type: "result",
+    result: '```agent-autoloop\n{"ask":[{"title":"Qoder 选色","options":["红","蓝"]}]}\n```',
+    session_id: "q-1",
+  });
+  const parsed = parseReceipt(adapter.readText!(output));
+  assert.ok(parsed.receipt, "没解析出回执");
+  assert.equal(parsed.receipt.ask[0].title, "Qoder 选色");
+  assert.deepEqual(parsed.receipt.ask[0].options, ["红", "蓝"]);
+});
+
 // opencode 的 JSONL：正文在 part.text 里，要按顺序拼起来。
 test("从 opencode 的 JSONL 里取回复正文", () => {
   const adapter = mustAdapter("opencode");
