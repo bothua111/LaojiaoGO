@@ -1,0 +1,2023 @@
+{
+  "sources": [
+    {
+      "id": "json-juejin-ai",
+      "name": "掘金 AI 分类",
+      "kind": "json_list",
+      "config": {
+        "url": "https://api.juejin.cn/recommend_api/v1/article/recommend_cate_feed",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "method": "POST",
+        "bodyJson": {
+          "limit": 20,
+          "cursor": "0",
+          "cate_id": "6809637769959178254",
+          "id_type": 2,
+          "sort_type": 200
+        },
+        "itemsPath": "data",
+        "titlePaths": [
+          "article_info.title"
+        ],
+        "urlTemplate": "https://juejin.cn/post/{article_id}",
+        "summaryPaths": [
+          "article_info.brief_content"
+        ],
+        "externalIdPath": "article_id",
+        "publishedAtPath": "article_info.ctime",
+        "publishedAtUnit": "epoch_s"
+      },
+      "intervalMinutes": 33,
+      "enabled": true,
+      "url": "https://api.juejin.cn/recommend_api/v1/article/recommend_cate_feed"
+    },
+    {
+      "id": "json-minimax-github",
+      "name": "MiniMax GitHub",
+      "kind": "json_list",
+      "config": {
+        "url": "https://api.github.com/orgs/MiniMax-AI/repos?sort=created&direction=desc&per_page=15",
+        "mode": "json_api",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "User-Agent": "aihot-collector"
+        },
+        "titlePaths": [
+          "name"
+        ],
+        "urlTemplate": "{raw:html_url}",
+        "summaryPaths": [
+          "description"
+        ],
+        "externalIdPath": "id",
+        "publishedAtPath": "created_at"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://api.github.com/orgs/MiniMax-AI/repos?sort=created&direction=desc&per_page=15"
+    },
+    {
+      "id": "rss-404media",
+      "name": "404 Media",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.404media.co/rss/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.404media.co/rss/"
+    },
+    {
+      "id": "rss-9to5mac",
+      "name": "9to5Mac",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://9to5mac.com/feed/"
+      },
+      "intervalMinutes": 19,
+      "enabled": true,
+      "url": "https://9to5mac.com/feed/"
+    },
+    {
+      "id": "rss-a16z-news",
+      "name": "a16z News",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://a16z.news/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://a16z.news/feed"
+    },
+    {
+      "id": "rss-air-street",
+      "name": "Air Street Press",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://press.airstreet.com/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://press.airstreet.com/feed"
+    },
+    {
+      "id": "rss-amazon-science",
+      "name": "Amazon Science",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.amazon.science/index.rss"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.amazon.science/index.rss"
+    },
+    {
+      "id": "rss-apple-ml",
+      "name": "Apple Machine Learning Research",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://machinelearning.apple.com/rss.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://machinelearning.apple.com/rss.xml"
+    },
+    {
+      "id": "rss-apple-newsroom",
+      "name": "Apple Newsroom",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.apple.com/newsroom/rss-feed.rss"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.apple.com/newsroom/rss-feed.rss"
+    },
+    {
+      "id": "rss-armin-ronacher",
+      "name": "Armin Ronacher AI 博客",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://lucumr.pocoo.org/feed.atom"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://lucumr.pocoo.org/feed.atom"
+    },
+    {
+      "id": "rss-ars-technica-ai",
+      "name": "Ars Technica · AI",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://arstechnica.com/ai/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://arstechnica.com/ai/feed/"
+    },
+    {
+      "id": "rss-aws-ml",
+      "name": "AWS Machine Learning Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://aws.amazon.com/blogs/machine-learning/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://aws.amazon.com/blogs/machine-learning/feed/"
+    },
+    {
+      "id": "rss-bair",
+      "name": "Berkeley AI Research",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://bair.berkeley.edu/blog/feed.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://bair.berkeley.edu/blog/feed.xml"
+    },
+    {
+      "id": "rss-benedict-evans",
+      "name": "Benedict Evans：Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.ben-evans.com/benedictevans?format=rss"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.ben-evans.com/benedictevans?format=rss"
+    },
+    {
+      "id": "rss-beren-millidge",
+      "name": "Beren Millidge 研究博客",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.beren.io/feed.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.beren.io/feed.xml"
+    },
+    {
+      "id": "rss-canary-media",
+      "name": "Canary Media：Data Centers",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.canarymedia.com/rss.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.canarymedia.com/rss.xml"
+    },
+    {
+      "id": "rss-chedongxi",
+      "name": "车东西",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://chedongxi.com/rss"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://chedongxi.com/rss"
+    },
+    {
+      "id": "rss-claude-code",
+      "name": "Claude Code Releases",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://github.com/anthropics/claude-code/releases.atom"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://github.com/anthropics/claude-code/releases.atom"
+    },
+    {
+      "id": "rss-claude-dev",
+      "name": "Claude.dev",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://claude.dev/rss.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://claude.dev/rss.xml"
+    },
+    {
+      "id": "rss-cloudflare-ai",
+      "name": "Cloudflare Blog · AI",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://blog.cloudflare.com/tag/ai/rss/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://blog.cloudflare.com/tag/ai/rss/"
+    },
+    {
+      "id": "rss-cmu-ml",
+      "name": "CMU：Machine Learning Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://blog.ml.cmu.edu/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://blog.ml.cmu.edu/feed/"
+    },
+    {
+      "id": "rss-cnbc-tech",
+      "name": "CNBC Technology",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.cnbc.com/id/19854910/device/rss/rss.html"
+      },
+      "intervalMinutes": 49,
+      "enabled": true,
+      "url": "https://www.cnbc.com/id/19854910/device/rss/rss.html"
+    },
+    {
+      "id": "rss-cnet",
+      "name": "CNET",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.cnet.com/rss/news/"
+      },
+      "intervalMinutes": 44,
+      "enabled": true,
+      "url": "https://www.cnet.com/rss/news/"
+    },
+    {
+      "id": "rss-codex-releases",
+      "name": "OpenAI Codex Releases",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://github.com/openai/codex/releases.atom"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://github.com/openai/codex/releases.atom"
+    },
+    {
+      "id": "rss-comfy-blog",
+      "name": "Comfy Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://blog.comfy.org/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://blog.comfy.org/feed"
+    },
+    {
+      "id": "rss-databricks-blog",
+      "name": "Databricks Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.databricks.com/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.databricks.com/feed"
+    },
+    {
+      "id": "rss-dify-releases",
+      "name": "Dify Releases",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://github.com/langgenius/dify/releases.atom"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://github.com/langgenius/dify/releases.atom"
+    },
+    {
+      "id": "rss-ed-zitron",
+      "name": "Ed Zitron / Where's Your Ed At",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.wheresyoured.at/rss/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.wheresyoured.at/rss/"
+    },
+    {
+      "id": "rss-embracethered",
+      "name": "Johann Rehberger / Embrace The Red",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://embracethered.com/blog/index.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://embracethered.com/blog/index.xml"
+    },
+    {
+      "id": "rss-exponential-view",
+      "name": "Exponential View",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.exponentialview.co/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.exponentialview.co/feed"
+    },
+    {
+      "id": "rss-github-ai",
+      "name": "GitHub Blog · AI & ML",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://github.blog/ai-and-ml/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://github.blog/ai-and-ml/feed/"
+    },
+    {
+      "id": "rss-github-changelog",
+      "name": "GitHub Changelog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://github.blog/changelog/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://github.blog/changelog/feed/"
+    },
+    {
+      "id": "rss-google-blog-ai",
+      "name": "Google Blog · AI",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://blog.google/technology/ai/rss/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://blog.google/technology/ai/rss/"
+    },
+    {
+      "id": "rss-google-deepmind",
+      "name": "Google DeepMind",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://deepmind.google/blog/rss.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://deepmind.google/blog/rss.xml"
+    },
+    {
+      "id": "rss-google-research",
+      "name": "Google Research",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://research.google/blog/rss/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://research.google/blog/rss/"
+    },
+    {
+      "id": "rss-hn-ai",
+      "name": "Hacker News AI",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://hnrss.org/newest?q=AI"
+      },
+      "intervalMinutes": 15,
+      "enabled": true,
+      "url": "https://hnrss.org/newest?q=AI"
+    },
+    {
+      "id": "rss-hugging-face",
+      "name": "Hugging Face Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://huggingface.co/blog/feed.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://huggingface.co/blog/feed.xml"
+    },
+    {
+      "id": "rss-ifanr",
+      "name": "爱范儿",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://www.ifanr.com/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.ifanr.com/feed"
+    },
+    {
+      "id": "rss-import-ai",
+      "name": "Import AI",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://importai.substack.com/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://importai.substack.com/feed"
+    },
+    {
+      "id": "rss-interconnects",
+      "name": "Interconnects",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.interconnects.ai/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.interconnects.ai/feed"
+    },
+    {
+      "id": "rss-ithome",
+      "name": "IT之家·人工智能",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.ithome.com/rss/"
+      },
+      "intervalMinutes": 15,
+      "enabled": true,
+      "url": "https://www.ithome.com/rss/"
+    },
+    {
+      "id": "rss-landian",
+      "name": "蓝点网",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.landiannews.com/feed"
+      },
+      "intervalMinutes": 36,
+      "enabled": true,
+      "url": "https://www.landiannews.com/feed"
+    },
+    {
+      "id": "rss-langchain-blog",
+      "name": "LangChain Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.langchain.com/blog/rss.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.langchain.com/blog/rss.xml"
+    },
+    {
+      "id": "rss-latent-space",
+      "name": "Latent Space",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://www.latent.space/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.latent.space/feed"
+    },
+    {
+      "id": "rss-leiphone",
+      "name": "雷峰网",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://www.leiphone.com/feed"
+      },
+      "intervalMinutes": 36,
+      "enabled": true,
+      "url": "https://www.leiphone.com/feed"
+    },
+    {
+      "id": "rss-lilian-weng",
+      "name": "Lilian Weng：Lil'Log",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://lilianweng.github.io/index.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://lilianweng.github.io/index.xml"
+    },
+    {
+      "id": "rss-lovable-blog",
+      "name": "Lovable Blog",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://lovable.dev/blog/rss.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://lovable.dev/blog/rss.xml"
+    },
+    {
+      "id": "rss-marktechpost",
+      "name": "MarkTechPost",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.marktechpost.com/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.marktechpost.com/feed/"
+    },
+    {
+      "id": "rss-mcp-blog",
+      "name": "MCP 官方博客",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://blog.modelcontextprotocol.io/index.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://blog.modelcontextprotocol.io/index.xml"
+    },
+    {
+      "id": "rss-meta-engineering",
+      "name": "Meta Engineering",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://engineering.fb.com/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://engineering.fb.com/feed/"
+    },
+    {
+      "id": "rss-meta-newsroom",
+      "name": "Meta Newsroom",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://about.fb.com/news/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://about.fb.com/news/feed/"
+    },
+    {
+      "id": "rss-metr",
+      "name": "METR",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://metr.org/feed.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://metr.org/feed.xml"
+    },
+    {
+      "id": "rss-microsoft-research",
+      "name": "Microsoft Research",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://www.microsoft.com/en-us/research/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.microsoft.com/en-us/research/feed/"
+    },
+    {
+      "id": "rss-mistral",
+      "name": "Mistral AI",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://mistral.ai/news/rss"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://mistral.ai/news/rss"
+    },
+    {
+      "id": "rss-mit-news-ai",
+      "name": "MIT News · AI",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://news.mit.edu/rss/topic/artificial-intelligence2"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://news.mit.edu/rss/topic/artificial-intelligence2"
+    },
+    {
+      "id": "rss-mit-tech-review-ai",
+      "name": "MIT Technology Review · AI",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+    },
+    {
+      "id": "rss-n8n-blog",
+      "name": "n8n Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://blog.n8n.io/rss/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://blog.n8n.io/rss/"
+    },
+    {
+      "id": "rss-newcomer",
+      "name": "Newcomer",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://newcomer.co/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://newcomer.co/feed"
+    },
+    {
+      "id": "rss-nvidia-blog",
+      "name": "NVIDIA Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://blogs.nvidia.com/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://blogs.nvidia.com/feed/"
+    },
+    {
+      "id": "rss-ollama",
+      "name": "Ollama：Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://ollama.com/blog/rss.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://ollama.com/blog/rss.xml"
+    },
+    {
+      "id": "rss-one-useful-thing",
+      "name": "One Useful Thing",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.oneusefulthing.org/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.oneusefulthing.org/feed"
+    },
+    {
+      "id": "rss-openai-news",
+      "name": "OpenAI News",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://openai.com/news/rss.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://openai.com/news/rss.xml"
+    },
+    {
+      "id": "rss-openrouter-news",
+      "name": "OpenRouter Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://openrouter.ai/blog/feed.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://openrouter.ai/blog/feed.xml"
+    },
+    {
+      "id": "rss-platformer",
+      "name": "Platformer",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.platformer.news/rss/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.platformer.news/rss/"
+    },
+    {
+      "id": "rss-pragmatic-engineer",
+      "name": "The Pragmatic Engineer",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://newsletter.pragmaticengineer.com/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://newsletter.pragmaticengineer.com/feed"
+    },
+    {
+      "id": "rss-pytorch-blog",
+      "name": "PyTorch Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://pytorch.org/blog/feed.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://pytorch.org/blog/feed.xml"
+    },
+    {
+      "id": "rss-qwen-blog",
+      "name": "Qwen Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://qwenlm.github.io/blog/index.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://qwenlm.github.io/blog/index.xml"
+    },
+    {
+      "id": "rss-redwood-research",
+      "name": "Redwood Research",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://blog.redwoodresearch.org/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://blog.redwoodresearch.org/feed"
+    },
+    {
+      "id": "rss-sam-altman",
+      "name": "Sam Altman：Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://blog.samaltman.com/posts.atom"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://blog.samaltman.com/posts.atom"
+    },
+    {
+      "id": "rss-sdtimes",
+      "name": "SD Times",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://sdtimes.com/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://sdtimes.com/feed/"
+    },
+    {
+      "id": "rss-semianalysis",
+      "name": "SemiAnalysis",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://newsletter.semianalysis.com/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://newsletter.semianalysis.com/feed"
+    },
+    {
+      "id": "rss-servethehome",
+      "name": "ServeTheHome",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.servethehome.com/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.servethehome.com/feed/"
+    },
+    {
+      "id": "rss-sierra-blog",
+      "name": "Sierra Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://sierra.ai/rss.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://sierra.ai/rss.xml"
+    },
+    {
+      "id": "rss-simon-willison",
+      "name": "Simon Willison",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://simonwillison.net/atom/everything/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://simonwillison.net/atom/everything/"
+    },
+    {
+      "id": "rss-t3n",
+      "name": "t3n",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://t3n.de/rss.xml"
+      },
+      "intervalMinutes": 25,
+      "enabled": true,
+      "url": "https://t3n.de/rss.xml"
+    },
+    {
+      "id": "rss-tech-eu",
+      "name": "Tech.eu",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://tech.eu/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://tech.eu/feed/"
+    },
+    {
+      "id": "rss-techcrunch-ai",
+      "name": "TechCrunch · AI",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://techcrunch.com/category/artificial-intelligence/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://techcrunch.com/category/artificial-intelligence/feed/"
+    },
+    {
+      "id": "rss-the-decoder",
+      "name": "The Decoder",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://the-decoder.com/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://the-decoder.com/feed/"
+    },
+    {
+      "id": "rss-the-verge-ai",
+      "name": "The Verge · AI",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"
+    },
+    {
+      "id": "rss-thenewstack",
+      "name": "The New Stack",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://thenewstack.io/feed/"
+      },
+      "intervalMinutes": 57,
+      "enabled": true,
+      "url": "https://thenewstack.io/feed/"
+    },
+    {
+      "id": "rss-therundown",
+      "name": "The Rundown AI",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://www.therundown.ai/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.therundown.ai/feed"
+    },
+    {
+      "id": "rss-together-blog",
+      "name": "Together AI Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.together.ai/blog/rss.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.together.ai/blog/rss.xml"
+    },
+    {
+      "id": "rss-trail-of-bits",
+      "name": "Trail of Bits：AI安全研究",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://blog.trailofbits.com/feed/"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://blog.trailofbits.com/feed/"
+    },
+    {
+      "id": "rss-understanding-ai",
+      "name": "Timothy B. Lee：Understanding AI",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.understandingai.org/feed"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.understandingai.org/feed"
+    },
+    {
+      "id": "rss-vercel-changelog",
+      "name": "Vercel Changelog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "feedUrl": "https://vercel.com/changelog/rss"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://vercel.com/changelog/rss"
+    },
+    {
+      "id": "rss-vllm-blog",
+      "name": "vLLM Blog",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://vllm.ai/blog/rss.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://vllm.ai/blog/rss.xml"
+    },
+    {
+      "id": "rss-wiz-research",
+      "name": "Wiz Research",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "feedUrl": "https://www.wiz.io/blog/rss.xml"
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.wiz.io/blog/rss.xml"
+    },
+    {
+      "id": "web-01ai-news",
+      "name": "零一万物新闻",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.01.ai/news",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.01.ai/news"
+    },
+    {
+      "id": "web-agibot",
+      "name": "AGIBOT 智元",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.agibot.com/news",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.agibot.com/news"
+    },
+    {
+      "id": "web-alignment-openai",
+      "name": "OpenAI：Alignment 研究博客",
+      "kind": "web_list",
+      "config": {
+        "url": "https://alignment.openai.com/",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://alignment.openai.com/"
+    },
+    {
+      "id": "web-amd-rocm",
+      "name": "AMD ROCm 博客",
+      "kind": "web_list",
+      "config": {
+        "url": "https://rocm.blogs.amd.com/",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://rocm.blogs.amd.com/"
+    },
+    {
+      "id": "web-amp",
+      "name": "Amp Chronicle",
+      "kind": "web_list",
+      "config": {
+        "url": "https://ampcode.com/news",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://ampcode.com/news"
+    },
+    {
+      "id": "web-anthropic-engineering",
+      "name": "Anthropic：Engineering",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.anthropic.com/engineering",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "allowUrlPrefixes": [
+          "https://www.anthropic.com/research/",
+          "https://www.anthropic.com/engineering/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.anthropic.com/engineering"
+    },
+    {
+      "id": "web-anthropic-news",
+      "name": "Anthropic Newsroom",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.anthropic.com/news",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "denyUrlPrefixes": [
+          "https://www.anthropic.com/news/announcements",
+          "https://www.anthropic.com/news/features"
+        ],
+        "allowUrlPrefixes": [
+          "https://www.anthropic.com/news/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.anthropic.com/news"
+    },
+    {
+      "id": "web-anthropic-research",
+      "name": "Anthropic：Research",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.anthropic.com/research",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "allowUrlPrefixes": [
+          "https://www.anthropic.com/research/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.anthropic.com/research"
+    },
+    {
+      "id": "web-apollo-research",
+      "name": "Apollo Research",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.apolloresearch.ai/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.apolloresearch.ai/blog"
+    },
+    {
+      "id": "web-berkeley-rdi",
+      "name": "Berkeley RDI：Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://rdi.berkeley.edu/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://rdi.berkeley.edu/blog"
+    },
+    {
+      "id": "web-bfl",
+      "name": "Black Forest Labs：Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://bfl.ai/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://bfl.ai/blog"
+    },
+    {
+      "id": "web-browser-use",
+      "name": "Browser Use",
+      "kind": "web_list",
+      "config": {
+        "url": "https://browser-use.com/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 240,
+      "enabled": false,
+      "url": "https://browser-use.com/blog"
+    },
+    {
+      "id": "web-cartesia",
+      "name": "Cartesia 产品与研究",
+      "kind": "web_list",
+      "config": {
+        "url": "https://cartesia.ai/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://cartesia.ai/blog"
+    },
+    {
+      "id": "web-cerebras",
+      "name": "Cerebras：Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.cerebras.ai/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.cerebras.ai/blog"
+    },
+    {
+      "id": "web-cnblogs-ai",
+      "name": "博客园·AI",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.cnblogs.com/cate/ai/",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 53,
+      "enabled": true,
+      "url": "https://www.cnblogs.com/cate/ai/"
+    },
+    {
+      "id": "web-cnn-tech",
+      "name": "CNN Business Tech",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.cnn.com/business/tech",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.cnn.com/business/tech"
+    },
+    {
+      "id": "web-cursor-blog",
+      "name": "Cursor Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://cursor.com/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "denyUrlPrefixes": [
+          "https://cursor.com/cn/blog/topic/"
+        ],
+        "allowUrlPrefixes": [
+          "https://cursor.com/blog/",
+          "https://cursor.com/cn/blog/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://cursor.com/blog"
+    },
+    {
+      "id": "web-cursor-changelog",
+      "name": "Cursor：Changelog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://cursor.com/changelog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "allowUrlPrefixes": [
+          "https://cursor.com/changelog/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://cursor.com/changelog"
+    },
+    {
+      "id": "web-dario-amodei",
+      "name": "Dario Amodei：Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.darioamodei.com/",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.darioamodei.com/"
+    },
+    {
+      "id": "web-deeplearningai-batch",
+      "name": "DeepLearning.AI · The Batch",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.deeplearning.ai/the-batch/",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.deeplearning.ai/the-batch/"
+    },
+    {
+      "id": "web-deepseek-news",
+      "name": "DeepSeek News",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.deepseek.com/news",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "allowUrlPrefixes": [
+          "https://www.deepseek.com/news/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.deepseek.com/news"
+    },
+    {
+      "id": "web-elevenlabs",
+      "name": "ElevenLabs：Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://elevenlabs.io/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://elevenlabs.io/blog"
+    },
+    {
+      "id": "web-every",
+      "name": "Every：最新文章",
+      "kind": "web_list",
+      "config": {
+        "url": "https://every.to/latest",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://every.to/latest"
+    },
+    {
+      "id": "web-factory",
+      "name": "Factory 研究 / 产品",
+      "kind": "web_list",
+      "config": {
+        "url": "https://factory.ai/news",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://factory.ai/news"
+    },
+    {
+      "id": "web-figma-blog",
+      "name": "Figma AI / Agent / Make",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.figma.com/blog/",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.figma.com/blog/"
+    },
+    {
+      "id": "web-goodfire-research",
+      "name": "Goodfire Research",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.goodfire.ai/research",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "allowUrlPrefixes": [
+          "https://www.goodfire.com/research/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.goodfire.ai/research"
+    },
+    {
+      "id": "web-groq",
+      "name": "Groq 官方博客",
+      "kind": "web_list",
+      "config": {
+        "url": "https://groq.com/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://groq.com/blog"
+    },
+    {
+      "id": "web-ibm-research",
+      "name": "IBM Research：AI",
+      "kind": "web_list",
+      "config": {
+        "url": "https://research.ibm.com/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://research.ibm.com/blog"
+    },
+    {
+      "id": "web-inception-labs",
+      "name": "Inception Labs：Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.inceptionlabs.ai/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.inceptionlabs.ai/blog"
+    },
+    {
+      "id": "web-isomorphic-labs",
+      "name": "Isomorphic Labs 官方动态",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.isomorphiclabs.com/",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.isomorphiclabs.com/"
+    },
+    {
+      "id": "web-ledge",
+      "name": "Ledge.ai",
+      "kind": "web_list",
+      "config": {
+        "url": "https://ledge.ai/",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://ledge.ai/"
+    },
+    {
+      "id": "web-liquid-ai",
+      "name": "Liquid AI 模型与工程博客",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.liquid.ai/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.liquid.ai/blog"
+    },
+    {
+      "id": "web-llamaindex-blog",
+      "name": "LlamaIndex Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.llamaindex.ai/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "allowUrlPrefixes": [
+          "https://www.llamaindex.ai/blog/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.llamaindex.ai/blog"
+    },
+    {
+      "id": "web-lmsys",
+      "name": "LMSYS Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://lmsys.org/blog/",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://lmsys.org/blog/"
+    },
+    {
+      "id": "web-manus",
+      "name": "Manus：Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://manus.im/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://manus.im/blog"
+    },
+    {
+      "id": "web-mastra",
+      "name": "Mastra Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://mastra.ai/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://mastra.ai/blog"
+    },
+    {
+      "id": "web-minimax-news",
+      "name": "MiniMax 新闻",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.minimaxi.com/news",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "allowUrlPrefixes": [
+          "https://www.minimaxi.com/news/",
+          "https://www.minimaxi.com/blog/",
+          "https://www.minimax.cn/blog/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.minimaxi.com/news"
+    },
+    {
+      "id": "web-moonshot-news",
+      "name": "月之暗面 Kimi 新闻",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.kimi.com/blog/",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "allowUrlPrefixes": [
+          "https://www.kimi.com/blog/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.kimi.com/blog/"
+    },
+    {
+      "id": "web-openclaw",
+      "name": "OpenClaw：Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://openclaw.ai/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://openclaw.ai/blog"
+    },
+    {
+      "id": "web-openmoss",
+      "name": "OpenMOSS / 复旦NLP / MOSI",
+      "kind": "web_list",
+      "config": {
+        "url": "https://openmoss.ai/blog/cn/",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "allowUrlPrefixes": [
+          "https://openmoss.ai/blog/cn/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://openmoss.ai/blog/cn/"
+    },
+    {
+      "id": "web-palisade",
+      "name": "Palisade Research",
+      "kind": "web_list",
+      "config": {
+        "url": "https://palisaderesearch.org/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://palisaderesearch.org/blog"
+    },
+    {
+      "id": "web-prime-intellect",
+      "name": "Prime Intellect",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.primeintellect.ai/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "allowUrlPrefixes": [
+          "https://www.primeintellect.ai/blog/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.primeintellect.ai/blog"
+    },
+    {
+      "id": "web-pydantic-ai",
+      "name": "Pydantic AI 官方文章",
+      "kind": "web_list",
+      "config": {
+        "url": "https://pydantic.dev/articles",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://pydantic.dev/articles"
+    },
+    {
+      "id": "web-reflection",
+      "name": "Reflection Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://reflection.ai/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://reflection.ai/blog"
+    },
+    {
+      "id": "web-sakana-blog",
+      "name": "Sakana AI Blog",
+      "kind": "web_list",
+      "config": {
+        "url": "https://sakana.ai/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://sakana.ai/blog"
+    },
+    {
+      "id": "web-sarvam",
+      "name": "Sarvam AI",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.sarvam.ai/blogs",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.sarvam.ai/blogs"
+    },
+    {
+      "id": "web-stanford-hai",
+      "name": "Stanford HAI News",
+      "kind": "web_list",
+      "config": {
+        "url": "https://hai.stanford.edu/news",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://hai.stanford.edu/news"
+    },
+    {
+      "id": "web-tessl",
+      "name": "Tessl：产品与工程博客",
+      "kind": "web_list",
+      "config": {
+        "url": "https://tessl.io/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://tessl.io/blog"
+    },
+    {
+      "id": "web-thinking-machines",
+      "name": "Thinking Machines Lab",
+      "kind": "web_list",
+      "config": {
+        "url": "https://thinkingmachines.ai/news",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        },
+        "allowUrlPrefixes": [
+          "https://thinkingmachines.ai/news/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://thinkingmachines.ai/news"
+    },
+    {
+      "id": "web-tongyi-home",
+      "name": "阿里通义",
+      "kind": "web_list",
+      "config": {
+        "url": "https://tongyi.aliyun.com/",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://tongyi.aliyun.com/"
+    },
+    {
+      "id": "web-vapi",
+      "name": "Vapi 产品与 Agent 方法",
+      "kind": "web_list",
+      "config": {
+        "url": "https://vapi.ai/blog",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://vapi.ai/blog"
+    },
+    {
+      "id": "web-zhipu-news",
+      "name": "智谱 AI 新闻",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.zhipuai.cn/news",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        },
+        "allowUrlPrefixes": [
+          "https://www.zhipuai.cn/zh/research/"
+        ]
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.zhipuai.cn/news"
+    },
+    {
+      "id": "web-zyphra",
+      "name": "Zyphra Research",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.zyphra.com/research",
+        "_aihot": {
+          "initialBackfillLimit": 5
+        }
+      },
+      "intervalMinutes": 60,
+      "enabled": true,
+      "url": "https://www.zyphra.com/research"
+    }
+  ]
+}

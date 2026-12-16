@@ -2,11 +2,6 @@
   "id": "ai",
   "name": "AI 行业",
   "enabled": true,
-  "sources": [
-    { "id": "jiqizhixin", "kind": "rss", "url": "https://www.jiqizhixin.com/rss", "limit": 20 },
-    { "id": "arxiv-cs-ai", "kind": "rss", "url": "http://export.arxiv.org/rss/cs.AI", "limit": 20 },
-    { "id": "hn", "kind": "hn", "url": "https://hacker-news.firebaseio.com/v0/", "limit": 15 }
-  ],
   "score": {
     "keywords": {
       "agent": 3,
@@ -26,5 +21,7 @@
     },
     "base": 0
   },
-  "topN": 10
+  "topN": 10,
+  "sourcesFile": "sources.json",
+  "intervalMinutes": 60
 }
