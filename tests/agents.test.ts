@@ -158,6 +158,19 @@ test("自定义 program 按后缀猜类型", () => {
   assert.equal(nateve.type, "native");
 });
 
+// TRAE 只支持企业版账号，本机个人版用不了：适配器要标为不可用，
+// 另外三个必须可用（否则规则派过去只会挂住或报难懂的错）。
+test("TRAE 标为不可用，其余三个可用", () => {
+  const trae = resolveAgent("trae", {});
+  assert.ok(trae.unavailable, "trae 应该标为不可用");
+  assert.ok(trae.unavailable.includes("企业版"), `原因要写清楚：${trae.unavailable}`);
+
+  for (const name of ["workbuddy", "opencode", "qoder"]) {
+    const resolved = resolveAgent(name, {});
+    assert.equal(resolved.unavailable, undefined, `${name} 不该被标为不可用`);
+  }
+});
+
 // 路径互转。
 test("Linux 与 Windows 路径互转", () => {
   assert.equal(toWindowsPath("/mnt/d/BotDir/LaojiaoGO"), "D:\\BotDir\\LaojiaoGO");

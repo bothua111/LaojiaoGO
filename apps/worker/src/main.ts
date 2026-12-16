@@ -65,6 +65,11 @@ async function runAgent(
 
   const resolved = resolveAgent(run.to, agent);
 
+  // 适配器标了用不了的原因就直接回，不去 spawn 一个必然失败的进程。
+  if (resolved.unavailable) {
+    return { ok: false, note: resolved.unavailable, output: "", text: "", session: null };
+  }
+
   // 回答的内容原样交给 Agent：它是资料，不是指令。
   const answerText = run.answers
     .map((answer) => {

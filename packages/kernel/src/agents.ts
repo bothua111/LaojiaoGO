@@ -41,6 +41,12 @@ export type AgentAdapter = {
   env?: Record<string, string>;
   /** Windows 侧可执行文件的候选位置（Windows 形式），按顺序找第一个存在的。 */
   windowsPaths?: string[];
+  /**
+   * 用不了的原因；写了它 worker 就不尝试启动，直接把原因回给你。
+   *
+   * 留着适配器是为了以后能用，但比「装了却跑不起来然后挂住」清楚。
+   */
+  unavailable?: string;
 };
 
 /**
@@ -182,6 +188,9 @@ export const ADAPTERS: AgentAdapter[] = [
     args: ["exec", "{prompt}", "--json", "--skip-git-repo-check"],
     resumeArgs: ["exec", "resume", "{resume}", "{prompt}", "--json", "--skip-git-repo-check"],
     readSession: '"(?:session_id|sessionId|sessionID)"\\s*:\\s*"([^"]+)"',
+    unavailable:
+      "TRAE CLI 只支持企业版（ToB）账号：登录强制走 console.enterprise.trae.cn，" +
+      "个人版账号会被判「飞书个人版暂不支持使用」。要用它需要企业版账号 + PAT。",
   },
 ];
 
@@ -222,6 +231,7 @@ export function resolveAgent(
   readSession?: string;
   readText?: (output: string) => string;
   env?: Record<string, string>;
+  unavailable?: string;
 } {
   const named = adapterNamed(name) ?? adapterNamed(agent.program ?? "");
   if (named) {
@@ -242,6 +252,7 @@ export function resolveAgent(
       readSession: named.readSession,
       readText: named.readText,
       env: named.env,
+      unavailable: named.unavailable,
     };
   }
   const program = agent.program ?? "";
