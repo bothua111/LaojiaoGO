@@ -42,6 +42,14 @@ export function explainError(
     }
     return `${where} 没通过飞书授权（${because}）：${hint || "在这台电脑运行 lark-cli auth login 重新登录"}`;
   }
+  // 事件没订阅：飞书会直接给一个开通链接，扫一下就行。
+  if (type === "validation" && typeof record.subtype === "string" && record.subtype === "failed_precondition") {
+    const hint = typeof record.hint === "string" ? record.hint : "";
+    const link = /https:\/\/\S+/.exec(hint)?.[0];
+    if (link) {
+      return `${where} 失败：${said}。打开这个链接开通后重试：${link}`;
+    }
+  }
   if (because) return `${where} 失败：飞书说 ${because}`;
   return `${where} 失败：${oneLine(printed || failure?.message) || "没有说明原因"}`;
 }
@@ -146,6 +154,21 @@ export function listenLark(
       listener.onLine("");
     });
 
+    // **stdin 必须一直是打开的**：lark-cli 把 stdin 的 EOF 当退出信号
+    // （它明确说「stdin closed — shutting down. consume treats stdin EOF as
+    // exit signal」）。写端一关，长连接就跟着断，卡片点击再也收不到。
+    // 这里保持对 stdin 的引用，别让 Node 的回收器销毁它，
+    // 再加一个心跳：定期写空行，管道不会被对端当成半关闭。
+    const stdin = child.stdin;
+    stdin?.on("error", () => {
+      /* 管道断了也没别的办法，close 事件会来 */
+    });
+    const heartbeat = setInterval(() => {
+      if (!stdin?.writable) return;
+      stdin.write("\n");
+    }, 30_000);
+    heartbeat.unref?.();
+
     let rest = "";
     child.stdout?.on("data", (chunk: Buffer) => {
       const lines = (rest + chunk.toString("utf8")).split("\n");
@@ -163,6 +186,7 @@ export function listenLark(
     });
 
     child.on("close", () => {
+      clearInterval(heartbeat);
       if (stopped) return;
       listener.onRestart(conflict);
       // 长连接断了要重开：被旧连接挡住就等 1 分钟，正常断开等 10 秒。
