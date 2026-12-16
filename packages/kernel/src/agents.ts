@@ -39,6 +39,12 @@ export type AgentAdapter = {
   readText?: (output: string) => string;
   /** 额外环境变量（electron 需要 ELECTRON_RUN_AS_NODE）。 */
   env?: Record<string, string>;
+  /**
+   * 从本机的环境变量转一手：目标变量名 → 本机变量名。
+   *
+   * 密钥类的不写进代码，靠 service 的环境变量给；缺了就以 unavailable 报清楚缺哪个。
+   */
+  envFrom?: Record<string, string>;
   /** Windows 侧可执行文件的候选位置（Windows 形式），按顺序找第一个存在的。 */
   windowsPaths?: string[];
   /**
@@ -98,6 +104,53 @@ function readOpencodeText(output: string): string {
   }
   return parts.length > 0 ? parts.join("\n") : output;
 }
+
+/**
+ * TRAE 的 JSONL 输出：正文在 `item.type == "agent_message"` 的 `item.text` 里。
+ *
+ * 实测：`{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"\n\nOK"}}`
+ */
+function readTraeText(output: string): string {
+  const parts: string[] = [];
+  for (const line of output.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{")) continue;
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        type?: string;
+        item?: { type?: string; text?: string };
+      };
+      if (parsed.type === "item.completed" && parsed.item?.type === "agent_message" && parsed.item.text) {
+        parts.push(parsed.item.text);
+      }
+    } catch {
+      // 不是完整 JSON 行，跳过。
+    }
+  }
+  return parts.length > 0 ? parts.join("\n") : output;
+}
+
+/**
+ * TRAE 走自定义网关（免账号登录）的参数。
+ *
+ * 网关用 SensooNova（实测 11s 出正文）；密钥从环境变量 `MYGW_KEY` 读，
+ * 由 `envFrom` 从 service 的 `LAOJIAOGO_TRAE_GW_KEY` 转来。
+ */
+const TRAE_GATEWAY_ARGS: string[] = [
+  "-c",
+  'model_providers.g={name="g",base_url="https://token.sensenova.cn/v1",env_key="MYGW_KEY",wire_api="responses"}',
+  "-c",
+  "model_provider=g",
+  "-m",
+  "sensenova-6.8-flash-lite",
+  "--json",
+  "--skip-git-repo-check",
+  "--permission-mode",
+  "bypass_permissions",
+  // 去掉第 14 个 type=custom 的 exec 工具，否则网关 /responses 报 400。
+  "--disallowed-tool",
+  "exec",
+];
 
 /**
  * 内置适配器表。
@@ -171,13 +224,17 @@ export const ADAPTERS: AgentAdapter[] = [
     readText: readResultText,
   },
   {
-    // 实测：`traecli exec "提示词" --json`，续接 `traecli exec resume <id> "提示词"`
-    // 注意：TRAE CLI 2.0 的 `-p` 短参被 `--profile` 占用，别用。
+    // 实测（2026-12-16）：TRAE 的**账号登录只对企业版开放**（个人版走
+    // console.enterprise.trae.cn 会被判「飞书个人版暂不支持使用」），
+    // 但走 `model_providers` 自定义 OpenAI 兼容网关可以**完全跳过登录**。
     //
-    // 但**本机这个账号用不了**：TRAE CLI 只接受企业版（ToB）账号登录，
-    // 个人版走 `console.enterprise.trae.cn` 会被判「飞书个人版暂不支持使用」。
-    // `login --from-app` 这个构建也不支持；`TRAECLI_HOST` 改不动入口。
-    // 参数是按 `--help` 写的，等有企业版账号后需要实测确认 session 字段名。
+    // 三个实测出来的要点：
+    // - 密钥字段名是 `env_key`（不是 api_key），要从环境变量读
+    // - `wire_api` 只能 `responses`（chat 已废弃）
+    // - **必须加 `--disallowed-tool exec`**：TRAE 默认发 15 个工具，第 14 个
+    //   是 `type:"custom"` 的 exec（Code Mode 的 JS 编排工具），
+    //   中国网关的 /responses 只认 function/web_search_preview/code_interpreter/mcp，
+    //   会 400 invalid_request_error。剔掉它工具列表就干净了。
     name: "trae",
     type: "windows",
     program: "/mnt/c/Users/siuphua/AppData/Local/Programs/TraeCLI/bin/traex.exe",
@@ -185,12 +242,23 @@ export const ADAPTERS: AgentAdapter[] = [
       "C:\\Users\\siuphua\\AppData\\Local\\Programs\\TraeCLI\\bin\\traex.exe",
       "C:\\Users\\siuphua\\AppData\\Local\\Programs\\TRAE CN\\bin\\traecli.exe",
     ],
-    args: ["exec", "{prompt}", "--json", "--skip-git-repo-check"],
-    resumeArgs: ["exec", "resume", "{resume}", "{prompt}", "--json", "--skip-git-repo-check"],
-    readSession: '"(?:session_id|sessionId|sessionID)"\\s*:\\s*"([^"]+)"',
-    unavailable:
-      "TRAE CLI 只支持企业版（ToB）账号：登录强制走 console.enterprise.trae.cn，" +
-      "个人版账号会被判「飞书个人版暂不支持使用」。要用它需要企业版账号 + PAT。",
+    args: [
+      "exec",
+      ...TRAE_GATEWAY_ARGS,
+      "{prompt}",
+    ],
+    resumeArgs: [
+      "exec",
+      "resume",
+      "{resume}",
+      ...TRAE_GATEWAY_ARGS,
+      "{prompt}",
+    ],
+    // 实测：thread.started 里带 thread_id；正文在 item.agent_message。
+    readSession: '"thread_id"\\s*:\\s*"([^"]+)"',
+    readText: readTraeText,
+    // 网关密钥从 service 的环境变量来，不写进代码。
+    envFrom: { MYGW_KEY: "LAOJIAOGO_TRAE_GW_KEY" },
   },
 ];
 
@@ -240,6 +308,22 @@ export function resolveAgent(
     const script = named.script
       ? toWindowsPath(join(dirname(program), named.script.replace(/\\/g, "/")))
       : null;
+
+    // 环境变量：适配器写死的 + 从本机环境变量转来的（密钥不写进代码）。
+    const env: Record<string, string> = { ...named.env };
+    let unavailable = named.unavailable;
+    if (named.envFrom) {
+      const missing: string[] = [];
+      for (const [target, source] of Object.entries(named.envFrom)) {
+        const value = process.env[source];
+        if (value) env[target] = value;
+        else missing.push(source);
+      }
+      if (missing.length > 0) {
+        unavailable = `${name} 需要环境变量：${missing.join("、")}`;
+      }
+    }
+
     return {
       type: named.type,
       program,
@@ -251,8 +335,8 @@ export function resolveAgent(
         : undefined,
       readSession: named.readSession,
       readText: named.readText,
-      env: named.env,
-      unavailable: named.unavailable,
+      env,
+      unavailable,
     };
   }
   const program = agent.program ?? "";

@@ -158,17 +158,50 @@ test("自定义 program 按后缀猜类型", () => {
   assert.equal(nateve.type, "native");
 });
 
-// TRAE 只支持企业版账号，本机个人版用不了：适配器要标为不可用，
-// 另外三个必须可用（否则规则派过去只会挂住或报难懂的错）。
-test("TRAE 标为不可用，其余三个可用", () => {
+// TRAE 走免登录自定义网关：密钥缺了就明确报出缺哪个环境变量；
+// 另外三个始终可用。
+test("TRAE 需要网关密钥环境变量，其余三个始终可用", () => {
   const trae = resolveAgent("trae", {});
-  assert.ok(trae.unavailable, "trae 应该标为不可用");
-  assert.ok(trae.unavailable.includes("企业版"), `原因要写清楚：${trae.unavailable}`);
-
-  for (const name of ["workbuddy", "opencode", "qoder"]) {
-    const resolved = resolveAgent(name, {});
-    assert.equal(resolved.unavailable, undefined, `${name} 不该被标为不可用`);
+  if (process.env.LAOJIAOGO_TRAE_GW_KEY) {
+    assert.equal(trae.unavailable, undefined, "配了密钥 trae 应该可用");
+  } else {
+    assert.ok(trae.unavailable, "缺密钥时要标为不可用");
+    assert.ok(
+      trae.unavailable.includes("LAOJIAOGO_TRAE_GW_KEY"),
+      `原因要写清缺哪个变量：${trae.unavailable}`,
+    );
   }
+  for (const name of ["workbuddy", "opencode", "qoder"]) {
+    assert.equal(resolveAgent(name, {}).unavailable, undefined, `${name} 不该被标为不可用`);
+  }
+});
+
+// TRAE 必须带 --disallowed-tool exec（去掉 type=custom 的工具），
+// 并走自定义网关 provider（否则会撞企业版登录）。
+test("TRAE 的参数走免登录网关并禁用 custom 工具", () => {
+  const trae = resolveAgent("trae", {});
+  const i = trae.args.indexOf("--disallowed-tool");
+  assert.ok(i >= 0, "缺 --disallowed-tool");
+  assert.equal(trae.args[i + 1], "exec", "--disallowed-tool 后面要跟 exec");
+  assert.ok(trae.args.some((a) => a.includes("model_providers.")), "缺自定义网关 provider 配置");
+  assert.ok(trae.args.some((a) => a.includes('wire_api="responses"')), "wire_api 必须是 responsese");
+  assert.ok(trae.resumeArgs, "缺续接模板");
+  assert.ok(trae.resumeArgs.includes("{resume}"), "续接模板缺 {resume}");
+  assert.equal(trae.readSession, '"thread_id"\\s*:\\s*"([^"]+)"');
+});
+
+// TRAE 的 JSONL：thread.started 里是 thread_id，正文在 item.agent_message。
+test("从 TRAE 的 JSONL 里取回复正文", () => {
+  const adapter = mustAdapter("trae");
+  assert.ok(adapter.readText, "trae 适配器没有 readText");
+  const output = [
+    JSON.stringify({ type: "thread.started", thread_id: "t-1" }),
+    JSON.stringify({ type: "turn.started" }),
+    JSON.stringify({ type: "item.completed", item: { id: "item_1", type: "agent_message", text: "\n\nOK" } }),
+    JSON.stringify({ type: "turn.completed", usage: {} }),
+  ].join("\n");
+  const text = adapter.readText(output);
+  assert.ok(text.includes("OK"), `正文没取出来：${text}`);
 });
 
 // 路径互转。
