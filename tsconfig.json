@@ -19,8 +19,6 @@
   "include": [
     "laojiao-loop/packages/*/src",
     "laojiao-loop/apps/*/src",
-    "laojiao-loop/tests",
-    "laojiao-hot/src",
-    "laojiao-hot/tests"
+    "laojiao-loop/tests"
   ]
 }

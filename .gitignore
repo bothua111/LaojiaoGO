@@ -1,6 +1,9 @@
 # 本地参考资料：各自带独立 .git 的上游仓库，仅作本地参考，不纳入本仓版本管理
 参考项目/
 
+# laojiao-loop 已是独立 git 仓（基于 agent-autoloop），不再由本仓跟踪
+laojiao-loop/
+
 # 一次性探测脚本（实测用，跑完即弃）
 .tmp/
 .tmp-probe/

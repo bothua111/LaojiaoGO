@@ -7,17 +7,14 @@
   },
   "workspaces": [
     "laojiao-loop/packages/*",
-    "laojiao-loop/apps/*",
-    "laojiao-hot"
+    "laojiao-loop/apps/*"
   ],
   "scripts": {
     "dev:api": "npm run dev -w @laojiaogo/api",
     "dev:worker": "npm run dev -w @laojiaogo/worker",
-    "dev:hot": "npm run dev -w @laojiao/hot",
     "start:api": "npm run start -w @laojiaogo/api",
     "start:worker": "npm run start -w @laojiaogo/worker",
-    "start:hot": "npm run start -w @laojiao/hot",
-    "test": "node --test laojiao-loop/tests/*.test.ts laojiao-hot/tests/*.test.ts",
+    "test": "node --test laojiao-loop/tests/*.test.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
