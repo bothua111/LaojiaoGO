@@ -7,6 +7,7 @@
  * - 内核不读时钟、不取随机数、不读环境变量。时间由外壳传入。
  */
 import type { KernelEvent } from "@laojiaogo/contracts/event.ts";
+import type { ProcessIdentity, SessionLease } from "./lease.ts";
 
 /** 一条落盘的事实。`seq` 单调递增，是唯一权威的次序。 */
 export type Fact =
@@ -28,6 +29,19 @@ export type Fact =
     }
   | { kind: "run.finished"; seq: number; at: number; run: number; ok: boolean; note: string }
   | { kind: "run.started"; seq: number; at: number; run: number; session: string }
+  /** 占用一个 Agent 会话：同一时刻只允许一个写者。 */
+  | {
+      kind: "run.claimed";
+      seq: number;
+      at: number;
+      run: number;
+      session: string;
+      owner: ProcessIdentity;
+      /** 栅栏号：单调递增，只有持有者能推进它。 */
+      fence: number;
+    }
+  /** 释放占用：持有者确实退出了。 */
+  | { kind: "run.released"; seq: number; at: number; run: number; session: string }
   | CardFact;
 
 import type { CardFact, CardState_ } from "./card.ts";
@@ -82,6 +96,10 @@ export type View = {
   outcomes: Record<number, string>;
   /** 每个事项（规则名+对象）最近一次结束的轮次。 */
   lastRunByLane: Record<string, number>;
+  /** 正在被占用的 Agent 会话。同一时刻一个会话只有一个持有者。 */
+  leases: Record<string, SessionLease>;
+  /** 每轮占用了哪个会话（轮次 → 会话），用来释放。 */
+  claimedByRun: Record<number, string>;
 };
 
 /** 空视图。从零重建日志时从这里开始。 */
@@ -98,6 +116,8 @@ export function emptyView(): View {
     sessions: {},
     outcomes: {},
     lastRunByLane: {},
+    leases: {},
+    claimedByRun: {},
   };
 }
 

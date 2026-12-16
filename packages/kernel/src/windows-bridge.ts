@@ -46,6 +46,13 @@ export type WindowsRun = {
   env?: Record<string, string>;
   /** 超时（毫秒）。 */
   timeout?: number;
+  /**
+   * 进程起来后立刻回调，拿到它的 pid。
+   *
+   * 要趁早记下身份：worker 崩了的话，Agent 进程可能还活着，
+   * 下一个 worker 得能认出「这个会话还有主」。
+   */
+  onSpawn?: (pid: number) => void;
 };
 
 /** 跑一个 Windows 侧程序，返回退出码与输出。 */
@@ -74,6 +81,7 @@ export function runWindowsAgent(run: WindowsRun): Promise<{
     let stderr = "";
     child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")));
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString("utf8")));
+    if (run.onSpawn && child.pid) run.onSpawn(child.pid);
     const timer = setTimeout(() => child.kill(), run.timeout ?? 600_000);
     child.on("error", (error) => {
       clearTimeout(timer);

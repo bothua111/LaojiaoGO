@@ -18,6 +18,7 @@ import { toCardView } from "@laojiaogo/kernel/card-view.ts";
 import { channelsFromEnv } from "@laojiaogo/kernel/channel.ts";
 import { expandArgs, resolveAgent } from "@laojiaogo/kernel/agents.ts";
 import { runWindowsAgent } from "@laojiaogo/kernel/windows-bridge.ts";
+import { processIdentity, tryClaim, type ProcessIdentity } from "@laojiaogo/kernel/lease.ts";
 import type { Environment } from "@laojiaogo/kernel/credentials.ts";
 import type { ActiveRun } from "@laojiaogo/kernel/view.ts";
 import type { Fact } from "@laojiaogo/kernel/view.ts";
@@ -35,6 +36,14 @@ const PUBLIC_URL = process.env.LAOJIAOGO_PUBLIC_URL ?? `http://127.0.0.1:${API_P
 const SECRET = process.env.LAOJIAOGO_SECRET ?? "local-dev-secret";
 const env: Environment = { secret: SECRET, publicUrl: PUBLIC_URL };
 
+/**
+ * 本次 worker 进程的唯一标记。
+ *
+ * 进程身份用它区分「还是不是那个进程」——PID 会复用，光看 pid 不够。
+ * 每轮 spawn 都带一个新的。
+ */
+const SPAWN_TOKEN = process.env.LAOJIAOGO_SPAWN_TOKEN ?? `w${process.pid}-${Date.now()}`;
+
 function loadRules(): RulesFile {
   return parseRulesFile(JSON.parse(readFileSync(RULES_PATH, "utf8")));
 }
@@ -46,11 +55,23 @@ function loadRules(): RulesFile {
  * 两种类型：
  * - `native`：Linux 原生 CLI，直接 spawn。
  * - `windows`：Windows 侧 CLI，直接 spawn 它的 `.exe`（WSL2 的 interop 会转）。
+ *
+ * 鉴权有两条互斥的路（`login` 走产品账号，`gateway` 走自带 key + 自定义网关），
+ * 启动前就定好，不做「先登录失败再降级」。
  */
 async function runAgent(
   run: ActiveRun,
   rules: RulesFile,
-): Promise<{ ok: boolean; note: string; output: string; text: string; session: string | null }> {
+  onSpawn?: (identity: ProcessIdentity) => void,
+): Promise<{
+  ok: boolean;
+  note: string;
+  output: string;
+  text: string;
+  session: string | null;
+  /** 进程身份：会话占用要靠它认「还是不是原来那个进程」。 */
+  identity: ProcessIdentity | null;
+}> {
   const agent = rules.agents[run.to];
   const rule = rules.rules.find((r) => r.name === run.rule);
   if (!agent || !rule) {
@@ -60,14 +81,15 @@ async function runAgent(
       output: "",
       text: "",
       session: null,
+      identity: null,
     };
   }
 
   const resolved = resolveAgent(run.to, agent);
 
-  // 适配器标了用不了的原因就直接回，不去 spawn 一个必然失败的进程。
+  // 鉴权没就绪（走网关但缺密钥）就直接回，不去 spawn 一个必然失败的进程。
   if (resolved.unavailable) {
-    return { ok: false, note: resolved.unavailable, output: "", text: "", session: null };
+    return { ok: false, note: resolved.unavailable, output: "", text: "", session: null, identity: null };
   }
 
   // 回答的内容原样交给 Agent：它是资料，不是指令。
@@ -94,11 +116,17 @@ async function runAgent(
   };
 
   if (resolved.type === "windows") {
+    let identity: ProcessIdentity | null = null;
     const result = await runWindowsAgent({
       command: resolved.program,
       args,
       cwd: run.cwd,
       env: { ...resolved.env, ...env },
+      // 进程一起手就记身份：worker 自己崩了的话，Agent 可能还活着。
+      onSpawn: (pid) => {
+        identity = processIdentity(pid, SPAWN_TOKEN);
+        onSpawn?.(identity);
+      },
     });
     const output = `${result.stdout}\n${result.stderr}`.trim();
     const session = readSession(output, resolved.readSession) ?? run.resume ?? null;
@@ -108,6 +136,7 @@ async function runAgent(
       output,
       text: resolved.readText ? resolved.readText(output) : output,
       session,
+      identity,
     };
   }
 
@@ -122,8 +151,10 @@ async function runAgent(
     let out = "";
     child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString("utf8")));
     child.stderr.on("data", (chunk: Buffer) => (out += chunk.toString("utf8")));
+    const identity = child.pid ? processIdentity(child.pid, SPAWN_TOKEN) : null;
+    if (identity) onSpawn?.(identity);
     child.on("error", (error) =>
-      resolve({ ok: false, note: error.message, output: out, text: out, session: null }),
+      resolve({ ok: false, note: error.message, output: out, text: out, session: null, identity }),
     );
     child.on("close", (code) => {
       const session = readSession(out, resolved.readSession) ?? run.resume ?? null;
@@ -133,6 +164,7 @@ async function runAgent(
         output: out,
         text: resolved.readText ? resolved.readText(out) : out,
         session,
+        identity,
       });
     });
   });
@@ -147,6 +179,7 @@ function readSession(output: string, pattern?: string): string | null {
 
 const log = new FactLog(join(DATA_DIR, "facts.db"));
 const handled = new Set<number>();
+const deferred = new Set<number>();
 const channels = channelsFromEnv(process.env);
 
 /**
@@ -172,13 +205,46 @@ async function tick(): Promise<void> {
   const rules = loadRules();
   for (const run of Object.values(view.active)) {
     if (handled.has(run.run)) continue;
+
+    // 要续接一个会话之前，先裁决它能不能占。
+    // 持有者还活着 / 生死不明 → 拒绝，这一轮先不跑，下一拍再试（不标记 handled）。
+    let fence = 1;
+    if (run.resume) {
+      const lease = view.leases[run.resume];
+      const ad = tryClaim(lease, Date.now(), false);
+      if (!ad.granted) {
+        if (!deferred.has(run.run)) {
+          deferred.add(run.run);
+          console.log(`[worker] run ${run.run} 暂缓：会话 ${run.resume} 被占用（${ad.reason}）`);
+        }
+        continue;
+      }
+      fence = ad.fence;
+    }
+
     handled.add(run.run);
     console.log(
       `[worker] run ${run.run} rule=${run.rule} to=${run.to} cwd=${run.cwd}` +
         (run.resume ? ` resume=${run.resume}` : "") +
         (run.answers.length > 0 ? ` 收到 ${run.answers.length} 条回答` : ""),
     );
-    const result = await runAgent(run, rules);
+
+    // 起手就占用会话（也就是启动前把占约写进事实日志）：
+    // 如果本 worker 崩了，Agent 进程可能还活着，下一个 worker 靠这条占约认出来。
+    const result = await runAgent(run, rules, (identity) => {
+      if (!run.resume) return;
+      const claim: Fact = {
+        kind: "run.claimed",
+        seq: view.seq + 1,
+        at: Date.now(),
+        run: run.run,
+        session: run.resume,
+        owner: identity,
+        fence,
+      };
+      view = evolve(view, claim);
+      log.append([claim]);
+    });
 
     const facts: Fact[] = [];
     // 会话编号记下来：卡片要接回它，下一轮也要接着它。
@@ -227,8 +293,22 @@ async function tick(): Promise<void> {
       note: receipt ? summary || result.note : result.note,
     };
     facts.push(fact);
-    log.append(facts);
     view = evolve(view, fact);
+
+    // 释放占约：我们亲眼看到进程退出了（close 事件），这是最硬的死亡证据。
+    if (run.resume && view.leases[run.resume]) {
+      const release: Fact = {
+        kind: "run.released",
+        seq: view.seq + 1,
+        at: Date.now(),
+        run: run.run,
+        session: run.resume,
+      };
+      facts.push(release);
+      view = evolve(view, release);
+    }
+
+    log.append(facts);
   }
   // 应用其它进程（api）写进来的新事实。
   for (const fact of log.since(view.seq)) view = evolve(view, fact);

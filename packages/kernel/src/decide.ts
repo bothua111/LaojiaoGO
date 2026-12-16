@@ -114,6 +114,39 @@ export function evolve(view: View, fact: Fact): View {
         sessions: { ...view.sessions, [fact.run]: fact.session },
       };
     }
+    case "run.claimed": {
+      // 占用：记下租约。栅栏号只增不减 —— 后来的持有者永远比先来的新。
+      // 栅栏号不比现有的高就忽略：那是基于过期记录做的决定。
+      const current = view.leases[fact.session];
+      if (current && fact.fence <= current.fence) {
+        return { ...view, seq: fact.seq };
+      }
+      return {
+        ...view,
+        seq: fact.seq,
+        leases: {
+          ...view.leases,
+          [fact.session]: {
+            session: fact.session,
+            owner: fact.owner,
+            fence: fact.fence,
+            lastSeenAt: fact.at,
+            expiresAt: fact.at,
+          },
+        },
+        claimedByRun: { ...view.claimedByRun, [fact.run]: fact.session },
+      };
+    }
+    case "run.released": {
+      // 释放：只有持有者本人释放才算数，别人的释放忽略。
+      const claimed = view.claimedByRun[fact.run];
+      if (claimed !== fact.session) return { ...view, seq: fact.seq };
+      const leases = { ...view.leases };
+      delete leases[fact.session];
+      const claimedByRun = { ...view.claimedByRun };
+      delete claimedByRun[fact.run];
+      return { ...view, seq: fact.seq, leases, claimedByRun };
+    }
     case "run.finished": {
       const run = view.active[fact.run];
       if (!run) {
@@ -362,9 +395,13 @@ export function decideCardAnswer(
   const run = view.nextRun;
   // 尽量接回原来的会话：那个会话对应的是提问那一轮。
   const originSession = card.run !== null ? view.sessions[card.run] : undefined;
-  const sessionTaken = Object.values(view.active).some(
-    (other) => other.run !== card.run && other.resume !== null && other.resume === originSession,
-  );
+  // 会话已被占用就不接：同一时刻一个会话只能有一个写者。
+  // 租约还在（持有者生死不明）也算占用 —— 宁可等，不可双写。
+  const sessionTaken =
+    (originSession !== undefined && view.leases[originSession] !== undefined) ||
+    Object.values(view.active).some(
+      (other) => other.run !== card.run && other.resume !== null && other.resume === originSession,
+    );
   const resume = rule.resume && originSession && !sessionTaken ? originSession : null;
 
   facts.push({

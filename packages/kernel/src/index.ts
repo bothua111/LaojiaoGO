@@ -7,4 +7,5 @@ export * from "./credentials.ts";
 export * from "./channel.ts";
 export * from "./agents.ts";
 export * from "./auth.ts";
+export * from "./lease.ts";
 export * from "./windows-bridge.ts";
