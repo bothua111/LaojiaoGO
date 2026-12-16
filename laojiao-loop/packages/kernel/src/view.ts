@@ -123,6 +123,8 @@ export type View = {
   leases: Record<string, SessionLease>;
   /** 每轮占用了哪个会话（轮次 → 会话），用来释放。 */
   claimedByRun: Record<number, string>;
+  /** 每一轮的触发事件（轮次 → 事件）：回答重跑的那一轮要靠它找回原始资料。 */
+  triggers: Record<number, KernelEvent>;
   /** 每张卡片在每个通道的送达记录（卡片 + 通道 → 凭据）。 */
   deliveries: Record<string, CardDelivery>;
 };
@@ -163,6 +165,7 @@ export function emptyView(): View {
     lastRunByLane: {},
     leases: {},
     claimedByRun: {},
+    triggers: {},
     deliveries: {},
   };
 }

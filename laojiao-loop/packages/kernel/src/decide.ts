@@ -131,6 +131,8 @@ export function evolve(view: View, fact: Fact): View {
             trigger: fact.event ?? null,
           },
         },
+        // 触发事件记在视图里：卡片回答重跑的那一轮要找回原始资料。
+        triggers: fact.event ? { ...view.triggers, [fact.run]: fact.event } : view.triggers,
         nextRun: fact.run + 1,
       };
     }

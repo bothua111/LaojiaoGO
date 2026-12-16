@@ -505,6 +505,7 @@ async function tick(): Promise<void> {
     // 回执写错不重做业务——没有回执就只记结局。
     // 正文从工具的机器可读输出里取：直接找原始输出会被转义过的引号绊住。
     const { receipt, summary } = parseReceipt(result.text);
+    let openAskCards = 0;
     if (receipt) {
       const cardFacts = cardFactsOf(view, run.run, run.rule, receipt, Date.now());
       for (const fact of cardFacts) {
@@ -513,6 +514,8 @@ async function tick(): Promise<void> {
         if (fact.kind === "card.opened") {
           const card = view.cards[fact.card];
           if (card) await deliver(toCardView(card, env));
+          // 待答的提问卡拦住链条：等你拍板，回答后的那一轮再派下一步。
+          if (card && card.kind === "ask" && card.state === "open") openAskCards += 1;
         }
       }
       // 实际开出的可能比回执里写的少：同一个 key 的卡片还开着就不重复开。
@@ -536,14 +539,25 @@ async function tick(): Promise<void> {
     view = evolve(view, fact);
 
     // 工作流步骤跑完了：把产出打包成下一步的步骤事件，链条接着走。
+    // 本轮开了待答的提问卡就不派：等你拍板，回答后的那一轮再继续。
     // 发布步骤是终点，不再发事件；步骤失败链条就停（结局已经记进 run.finished）。
-    if (result.ok) {
+    if (result.ok && openAskCards > 0) {
+      console.log(`[worker] 本轮开出 ${openAskCards} 张待答卡片，工作流等你拍板后再继续`);
+    } else if (result.ok) {
       const step = parseStepRuleName(run.rule);
       const workflows = loadWorkflows(WORKFLOWS_DIR);
       const workflow = workflows.find((wf) => wf.id === step?.workflowId);
       const index = workflow?.steps.findIndex((s) => s.id === step?.stepId) ?? -1;
       const next = index >= 0 ? workflow?.steps[index + 1] : undefined;
       if (step && workflow && next) {
+        // 触发事件的 payload 是资料。回答重跑的那一轮触发事件只有卡片回答——
+        // 原始资料（热点条目等）从被回答那轮的触发事件里找回来。
+        let data = run.trigger?.payload ?? {};
+        if (typeof data.card === "number") {
+          const originRun = view.cards[data.card]?.run ?? null;
+          const originPayload = originRun !== null ? view.triggers[originRun]?.payload : undefined;
+          if (originPayload) data = { ...originPayload, ...data };
+        }
         // resumeRun 指回刚结束的这轮：下一步配了 resume 就接回它的会话。
         const stepEvent: RawEvent & { hops: number; resumeRun: number } = {
           source: "agent",
@@ -552,7 +566,7 @@ async function tick(): Promise<void> {
           payload: {
             // 资料透传：触发这一轮的事件 payload（热点条目等）原样带给下一步，
             // 再叠上这一步的产出。
-            ...(run.trigger?.payload ?? {}),
+            ...data,
             output: result.text.slice(0, 20_000),
           },
           hops: 0,

@@ -111,6 +111,25 @@ test("内核衔接：热点事件派出第一步，事件资料跟着走", () =>
   assert.deepEqual((dispatched.event as { payload: unknown }).payload, event.payload);
 });
 
+test("视图记下每轮的触发事件：回答重跑的那轮能找回原始资料", () => {
+  const workflow = parseWorkflow(sample);
+  const rules: RulesFile = { agents: {}, rules: compileWorkflow(workflow) };
+  let view = emptyView();
+  const event = {
+    source: "http" as const,
+    type: "hot.item.collected",
+    subject: "hot/ai/20261216120000",
+    payload: { title: "Agent 元年", items: [{ title: "x" }] },
+  };
+  const facts = decide(view, { kind: "event", event }, rules, 1000);
+  for (const fact of facts) view = evolve(view, fact);
+  assert.ok(view.triggers[1], "派发的轮次要在视图里留下触发事件");
+  assert.deepEqual(view.triggers[1]!.payload, event.payload);
+  // 没有触发事件的派发（如卡片回答）不污染 triggers
+  view = evolve(view, { kind: "run.dispatched", seq: 9, at: 2000, run: 2, rule: "wf:demo-flow:write", to: "workbuddy", cwd: ".", hops: 0, resume: null } as Fact);
+  assert.ok(view.triggers[1] && !view.triggers[2], "没有事件的派发不记 triggers");
+});
+
 test("内核衔接：步骤完成事件派出下一步，且能接回上一步的会话", () => {
   const resumeWorkflow = parseWorkflow({
     ...sample,
